@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Whale Inc.</title>
+<meta name="claude:search" content="Whale Inc. ist ein Serious Game im Retro-Pixel-Look: Man leitet einen kleinen Games-Publisher, gibt vier Quartale lang Spiele in Auftrag und entscheidet, mit welchen Mechaniken sie Geld verdienen. Eine Wirtschaftssimulation im Tycoon-Stil über Lootboxen, Premium-Währungen und Crunch, die am Ende eine verdeckte Bilanz aufdeckt.">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="stage">
+  <header id="top"></header>
+  <main id="main">
+    <section id="left">
+      <canvas id="office" width="320" height="200"></canvas>
+      <div id="bossbox"></div>
+      <div id="hist"></div>
+    </section>
+    <section id="panel"></section>
+  </main>
+  <div id="overlay" hidden></div>
+</div>
+<noscript>Bitte JavaScript einschalten, um Whale Inc. zu spielen.</noscript>
+<!-- Feste Reihenfolge, keine Module (läuft per Doppelklick offline) -->
+<script src="js/config.js"></script>
+<script src="js/content.js"></script>
+<script src="js/sprites.js"></script>
+<script src="js/game.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>

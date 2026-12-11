@@ -1,0 +1,1781 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Whale Inc.</title>
+<meta name="claude:search" content="Whale Inc. ist ein Serious Game im Retro-Pixel-Look: Man leitet einen kleinen Games-Publisher, gibt vier Quartale lang Spiele in Auftrag und entscheidet, mit welchen Mechaniken sie Geld verdienen. Eine Wirtschaftssimulation im Tycoon-Stil über Lootboxen, Premium-Währungen und Crunch, die am Ende eine verdeckte Bilanz aufdeckt.">
+<style>
+/* Whale Inc. – Retro-Pixel-Look. Bühne 1280×720, wird ans Fenster skaliert. */
+:root {
+  --ink: #f4f4f4; --night: #14131f; --navy: #29366f; --deep: #1c2350; --blue: #3b5dc9;
+  --sky: #41a6f6; --gold: #ffcd75; --orange: #ef7d57; --red: #b13e53; --green: #38b764;
+  --lime: #a7f070; --grey: #94b0c2; --slate: #566c86; --purple: #5d275d;
+  --font: ui-monospace, "Cascadia Mono", Menlo, Consolas, "DejaVu Sans Mono", "Courier New", monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #0b0a12; color: var(--ink); font-family: var(--font); overflow: hidden; }
+canvas.spr, #office { image-rendering: pixelated; image-rendering: crisp-edges; }
+
+#stage {
+  position: absolute; left: 50%; top: 50%; width: 1280px; height: 720px;
+  transform-origin: 0 0; background: var(--night);
+  display: grid; grid-template-rows: 64px minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); overflow: hidden;
+}
+
+/* ---------- Kopfzeile ---------- */
+#top {
+  display: flex; align-items: center; gap: 18px; padding: 0 14px;
+  background: var(--deep); border-bottom: 4px solid var(--night); box-shadow: 0 4px 0 var(--blue);
+  font-size: 16px; overflow: hidden; min-width: 0;
+}
+#top .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 20px; white-space: nowrap; color: var(--gold); letter-spacing: 1px; }
+#top .stat { display: flex; flex-direction: column; gap: 3px; white-space: nowrap; }
+#top .stat small { color: var(--grey); font-size: 13px; }
+#top .stat b { font-size: 18px; }
+#top .money b { color: var(--lime); }
+#top .money b.neg { color: var(--orange); }
+.meter { width: 104px; height: 14px; background: var(--night); border: 2px solid var(--night); outline: 2px solid var(--slate); position: relative; }
+.meter i { position: absolute; inset: 0 auto 0 0; background: var(--sky); transition: width .6s steps(8); }
+.meter.team i { background: var(--green); }
+.meter.team.low i { background: var(--red); }
+#top .steps { display: flex; gap: 4px; margin-left: auto; }
+#top .steps span { padding: 4px 5px; font-size: 12px; white-space: nowrap; color: var(--slate); border: 2px solid var(--navy); }
+#top .steps span.on { color: var(--night); background: var(--gold); border-color: var(--gold); }
+#top .steps span.done { color: var(--grey); }
+#top button.small { font-size: 13px; padding: 6px 9px; }
+
+/* ---------- Hauptbereich ---------- */
+#main { display: grid; grid-template-columns: 640px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 0; min-height: 0; overflow: hidden; }
+#left { display: flex; flex-direction: column; min-height: 0; overflow: hidden; background: var(--night); border-right: 4px solid var(--navy); }
+#office { width: 640px; height: 400px; display: block; background: #1c2350; }
+#bossbox { display: flex; gap: 14px; align-items: flex-start; padding: 10px 16px; background: var(--deep); border-top: 4px solid var(--night); }
+#bossbox .bubble { position: relative; flex: 1; background: var(--ink); color: var(--night); padding: 12px 14px; font-size: 16px; line-height: 1.4;
+  box-shadow: 4px 0 0 var(--night), -4px 0 0 var(--night), 0 4px 0 var(--night), 0 -4px 0 var(--night); min-height: 64px; }
+#bossbox .bubble::before { content: ""; position: absolute; left: -14px; top: 18px; border: 7px solid transparent; border-right-color: var(--ink); }
+#bossbox .who { font-size: 13px; color: var(--grey); text-align: center; margin-top: 4px; }
+
+#panel { padding: 20px 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; background: #181d40; }
+#panel > * { flex-shrink: 0; }
+#panel h2 { margin: 0; font-size: 26px; color: var(--gold); line-height: 1.1; }
+#panel h3 { margin: 4px 0 0; font-size: 16px; color: var(--grey); font-weight: 400; }
+#panel p { margin: 0; font-size: 16px; line-height: 1.45; }
+.hint { color: var(--grey); font-size: 14px; }
+.term { background: var(--purple); border-left: 6px solid var(--gold); padding: 8px 12px; font-size: 14px; line-height: 1.4; }
+.term b { color: var(--gold); }
+
+#hist { flex: 1; padding: 8px 16px; background: var(--night); font-size: 14px; display: grid; align-content: start; gap: 2px; overflow: hidden; }
+#hist .h { color: var(--gold); font-size: 13px; }
+#hist .g { display: flex; align-items: center; gap: 8px; }
+#hist .g .nm { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#hist .g canvas { flex: none; }
+
+/* ---------- Buttons und Auswahl ---------- */
+button { font-family: var(--font); font-size: 16px; color: var(--night); background: var(--gold); border: 0; padding: 10px 18px; cursor: pointer;
+  box-shadow: inset -4px -4px 0 #c99a3f, 0 0 0 3px var(--night); }
+button:hover { filter: brightness(1.08); }
+button:active { box-shadow: inset 4px 4px 0 #c99a3f, 0 0 0 3px var(--night); }
+button:focus-visible, .opt:focus-visible, .card:focus-visible { outline: 3px solid var(--sky); outline-offset: 3px; }
+button:disabled { background: var(--slate); color: #2a3045; box-shadow: 0 0 0 3px var(--night); cursor: not-allowed; }
+button.ghost { background: var(--navy); color: var(--ink); box-shadow: inset -4px -4px 0 #1c2350, 0 0 0 3px var(--night); }
+button.red { background: var(--red); color: var(--ink); box-shadow: inset -4px -4px 0 #7a2638, 0 0 0 3px var(--night); }
+.go { align-self: flex-end; margin-top: auto; font-size: 18px; padding: 12px 26px; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.opt { background: var(--navy); color: var(--ink); text-align: left; padding: 10px 12px; box-shadow: inset -4px -4px 0 #1c2350, 0 0 0 3px var(--night); display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
+.opt b { font-size: 16px; }
+.opt small { color: var(--grey); font-size: 13px; line-height: 1.3; overflow-wrap: anywhere; }
+.opt.sel { background: var(--blue); box-shadow: inset -4px -4px 0 var(--navy), 0 0 0 3px var(--gold); }
+.opt .fit { color: var(--lime); font-size: 13px; }
+.label { font-size: 14px; color: var(--gold); margin-bottom: -6px; }
+
+/* ---------- Karten ---------- */
+.cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.card { position: relative; background: #ece4d0; color: var(--night); padding: 8px; display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 150px;
+  box-shadow: inset -4px -4px 0 #bfb39a, 0 0 0 3px var(--night); cursor: pointer; text-align: center; font-size: 13px; }
+.card.fair { background: #d8f0c8; box-shadow: inset -4px -4px 0 #9cc68a, 0 0 0 3px var(--night); }
+.card b { font-size: 14px; line-height: 1.15; }
+.card .arr { color: var(--red); font-weight: 700; font-size: 13px; }
+.card.fair .arr { color: #1d7a45; }
+.card .ln { font-size: 12px; line-height: 1.25; color: #333c57; }
+.card.sel { transform: translateY(-4px); box-shadow: inset -4px -4px 0 #bfb39a, 0 0 0 4px var(--gold), 0 8px 0 4px var(--night); }
+.card.sel::after { content: "EINGEBAUT"; position: absolute; top: -10px; right: -6px; background: var(--red); color: var(--ink); font-size: 11px; padding: 2px 5px; }
+.card.off { opacity: .45; cursor: not-allowed; }
+.cardinfo { background: var(--deep); padding: 10px 12px; font-size: 14px; line-height: 1.4; min-height: 74px; border: 2px solid var(--navy); }
+.cardinfo .back { color: var(--grey); font-style: italic; }
+
+/* ---------- Release ---------- */
+.groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.grp { background: var(--deep); padding: 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; border: 2px solid var(--navy); }
+.grp .name { font-size: 15px; font-weight: 700; }
+.grp .say { background: var(--ink); color: var(--night); font-size: 13px; padding: 6px 8px; line-height: 1.3; min-height: 50px; width: 100%; }
+.bars { width: 100%; font-size: 12px; color: var(--grey); display: grid; gap: 3px; }
+.bar { height: 12px; background: var(--night); position: relative; }
+.bar i { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--sky); transition: width 1s steps(10); }
+.bar.rev i { background: var(--lime); }
+.big { font-size: 34px; font-weight: 700; color: var(--lime); }
+.insight { background: var(--gold); color: var(--night); padding: 10px 12px; font-size: 16px; font-weight: 700; }
+.fx { font-size: 14px; line-height: 1.45; display: grid; gap: 4px; }
+.fx div::before { content: "▸ "; color: var(--orange); }
+
+/* ---------- Bericht ---------- */
+table.ledger { border-collapse: collapse; font-size: 16px; width: 100%; }
+table.ledger td { padding: 4px 6px; border-bottom: 2px dotted var(--navy); }
+table.ledger td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+table.ledger tr.sum td { border-top: 3px solid var(--ink); border-bottom: 0; font-weight: 700; font-size: 18px; }
+.neg { color: var(--orange); }
+.pos { color: var(--lime); }
+.verdict { padding: 10px 12px; font-size: 16px; line-height: 1.4; }
+.verdict.good { background: #1d5a3a; }
+.verdict.bad { background: #5a1d2c; }
+.investors { display: flex; gap: 4px; align-items: flex-end; }
+
+/* ---------- Event ---------- */
+.event { background: var(--purple); padding: 12px 14px; border: 3px solid var(--gold); display: grid; gap: 6px; }
+.event b { color: var(--gold); font-size: 18px; }
+.lux { display: flex; gap: 16px; align-items: center; background: var(--deep); padding: 12px; border: 2px solid var(--navy); }
+.lux .price { color: var(--gold); font-size: 22px; font-weight: 700; }
+
+/* ---------- Overlay (Start, Szene, Ende) ---------- */
+#overlay { position: absolute; inset: 0; background: var(--night); z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 30px 60px; text-align: center; }
+#overlay[hidden] { display: none; }
+#overlay h1 { margin: 0; font-size: 72px; color: var(--gold); letter-spacing: 3px; text-shadow: 6px 6px 0 var(--purple); }
+#overlay .sub { font-size: 20px; color: var(--grey); max-width: 720px; line-height: 1.4; }
+#overlay .scene { max-width: 820px; font-size: 26px; line-height: 1.5; min-height: 160px; }
+#overlay .q { color: var(--grey); font-size: 16px; }
+#overlay.dark { background: #000; }
+.late { opacity: 0; transition: opacity .5s; }
+.late.show { opacity: 1; }
+.credits { position: absolute; bottom: 14px; font-size: 13px; color: var(--slate); }
+
+/* ---------- Enthüllung (beamertauglich) ---------- */
+.party { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.party .big { font-size: 64px; }
+#confetti { position: absolute; inset: 0; pointer-events: none; }
+.reveal { width: 100%; max-width: 1140px; display: grid; gap: 12px; text-align: left; }
+.reveal h2 { margin: 0; font-size: 36px; color: var(--red); text-align: center; }
+.rline { display: grid; grid-template-columns: 330px 1fr; gap: 20px; align-items: center; background: #1a1424; padding: 12px 18px; border-left: 8px solid var(--red);
+  opacity: 0; transform: translateX(-30px); transition: opacity .5s, transform .5s; }
+.rline.show { opacity: 1; transform: none; }
+.rline .n { font-size: 40px; font-weight: 700; color: var(--orange); font-variant-numeric: tabular-nums; }
+.rline .t { font-size: 20px; line-height: 1.3; }
+.rline .t small { display: block; color: var(--gold); font-size: 18px; margin-top: 4px; }
+.rline.fairl { border-left-color: var(--green); }
+.rline.fairl .n { color: var(--lime); }
+.endgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 24px; width: 100%; max-width: 1140px; text-align: left; }
+.endgrid .box { background: #1a1424; padding: 16px 20px; }
+.endgrid h3 { margin: 0 0 8px; color: var(--gold); font-size: 24px; }
+.endgrid p, .endgrid li { font-size: 20px; line-height: 1.4; }
+.endgrid ol { margin: 0; padding-left: 26px; display: grid; gap: 8px; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
+#panel .go { position: sticky; bottom: 0; }
+
+</style>
+</head>
+<body>
+<div id="stage">
+  <header id="top"></header>
+  <main id="main">
+    <section id="left">
+      <canvas id="office" width="320" height="200"></canvas>
+      <div id="bossbox"></div>
+      <div id="hist"></div>
+    </section>
+    <section id="panel"></section>
+  </main>
+  <div id="overlay" hidden></div>
+</div>
+<noscript>Bitte JavaScript einschalten, um Whale Inc. zu spielen.</noscript>
+<script>
+/* =========================================================
+   Whale Inc. – ALLE ZAHLENWERTE
+   Balancing passiert nur hier. Nach Änderungen:
+   node tools/simulate.js  (prüft die Balancing-Ziele)
+   ========================================================= */
+var CFG = {
+  quarters: 4,               // Akt 1 = 4 Quartale
+  startMoney: 50000,         // Startkapital in Euro
+  startHype: 50,             // 0–100
+  startTeam: 100,            // Teamgesundheit 0–100
+  startStaff: 8,             // Leute im Studio
+  salaryPerHead: 4000,       // Gehalt pro Person und Quartal
+
+  // Aktionärsziel: Gewinn im 1. Quartal, danach +25 % pro Quartal
+  targetStart: 280000,
+  targetGrowth: 1.25,
+  targetBonus: 10000,        // Bonus, wenn das Ziel erreicht wird
+  missTeam: -10,             // Druck auf das Team, wenn das Ziel verfehlt wird
+  missLayoffAfter: 2,        // so viele verfehlte Ziele in Folge -> 1 Entlassung
+
+  // Budget: Kosten und Basis-Spielerzahl
+  budgets: {
+    klein:  { cost: 15000, players: 20000 },
+    mittel: { cost: 40000, players: 50000 },
+    gross:  { cost: 90000, players: 100000 }
+  },
+
+  // Zielgruppe: Aufteilung der Spielerschaft und Reichweite
+  audiences: {
+    kids:   { split: { kids: 0.70, casual: 0.25, whale: 0.05 }, reach: 1.0 },
+    casual: { split: { kids: 0.15, casual: 0.80, whale: 0.05 }, reach: 1.15 },
+    core:   { split: { kids: 0.10, casual: 0.65, whale: 0.25 }, reach: 0.6 }
+  },
+
+  // Genre passt zur Zielgruppe -> mehr Spieler
+  fitBonus: 1.2,
+
+  // Grundumsatz pro Kopf ohne Karten (Werbung)
+  baseRev: { kids: 0.3, casual: 0.5, whale: 1.5 },
+
+  // Kartenwerte: Umsatz pro Kopf je Gruppe, erzwungene Stunden pro Spieler,
+  // Hype-Wirkung, Bindung (Anteil Umsatz, der ins nächste Quartal mitgeht)
+  cards: {
+    lootbox:   { rev: { kids: 2.2, casual: 0.5, whale: 32 }, dark: true, boostable: true, hours: 0.5 },
+    gems:      { rev: { kids: 0.4, casual: 0.2, whale: 4 },  dark: true, boost: 1.2, hours: 0 },
+    battlepass:{ rev: { kids: 1.0, casual: 1.0, whale: 8 },  dark: true, boostable: true, hours: 6, retention: 0.1 },
+    energy:    { rev: { kids: 0.7, casual: 0.6, whale: 7 },  dark: true, boostable: true, hours: 1, casualLoss: 0.2 },
+    countdown: { rev: { kids: 0.9, casual: 0.7, whale: 11 }, dark: true, boostable: true, hours: 1.5, repeatHype: -8, noRetention: true },
+    streak:    { rev: { kids: 0.3, casual: 0.3, whale: 2 },  dark: true, hours: 4, retention: 0.2 },
+    fullprice: { rev: { kids: 3.0, casual: 4.0, whale: 6 },  dark: false, hype: 4, playerFactor: 0.45 },
+    cosmetics: { rev: { kids: 0.4, casual: 0.6, whale: 6 },  dark: false, hype: 2 }
+  },
+  maxCards: 3,
+
+  // Bindung: Anteil des Umsatzes, der im Folgequartal weiterläuft
+  retentionBase: 0.25,
+
+  // Crunch
+  crunch: {
+    revBonus: 1.35,          // Spiel früher draußen -> mehr Umsatz
+    teamFirst: -20,          // Teamgesundheit beim 1. Crunch
+    teamRepeat: -30,         // ab dem 2. Crunch
+    bugChance: 0.30,
+    weeks: 6                 // Crunch-Wochen pro Crunch
+  },
+  normalBugChance: 0.08,
+  bugFactor: 0.8,            // Umsatz bei Bugs
+  bugHype: -5,
+  teamRecover: 10,           // Erholung pro Quartal ohne Crunch
+  teamLow: 40,               // darunter: Kündigungen, schlechtere Spiele
+  teamCritical: 20,
+  lowFactor: 0.85,
+  critFactor: 0.7,
+  burnoutBelow: 30,          // Teamgesundheit, unter der ein Crunch Burnout auslöst
+
+  // Hype
+  hypeMin: 5,
+  hypeMax: 100,
+  hypeDrift: 0.25,           // pro Quartal zurück Richtung 50
+
+  // Für die Enthüllung
+  pocketMoney: 25,           // Taschengeld pro Monat (ca. 12–13 Jahre)
+  hoursPerYear: 8760         // Stunden in einem Jahr
+};
+
+</script>
+<script>
+/* =========================================================
+   Whale Inc. – ALLE TEXTE
+   Hier kann man Texte ändern, ohne zu programmieren.
+   Regeln: kurze Sätze, für 12-Jährige verständlich.
+   Der Boss und die Aktionäre dürfen übertrieben sein.
+   Mia, Jonas und die Spielenden in den Szenen bleiben ernst.
+   Keine echten Firmen, Marken oder Spiele.
+   Zahlen stehen in config.js, nicht hier.
+   ========================================================= */
+var TXT = {
+
+  // ---------- Startbildschirm ----------
+  title: "Whale Inc.",
+  subtitle: "Ein Publisher-Spiel über Geld, Games und die Frage, wer bezahlt.",
+  newGame: "Neues Spiel",
+  continueGame: "Weiterspielen",
+
+  // Begrüßung durch den Boss (eine Zeile pro Sprechblase)
+  intro: [
+    "Willkommen bei Whale Inc.! Ich bin Max Moneta, Gründer, Visionär, Legende.",
+    "Du bist ab heute unsere neue Publishing-Leitung. Glückwunsch! Kein Druck.",
+    "Wir haben ein kleines Büro, ein Studio mit 8 Leuten und 50.000 € auf dem Konto.",
+    "Jedes Quartal gibst du ein Spiel in Auftrag. Du entscheidest, womit es Geld verdient.",
+    "Die Aktionäre wollen jedes Quartal mehr Gewinn sehen. Immer mehr. Für immer.",
+    "Also: Monetarisierungs-Exzellenz! Synergien! Wale fangen! Los geht's."
+  ],
+
+  // ---------- Schritte im Quartal ----------
+  steps: ["Auftrag", "Monetarisieren", "Produktion", "Release", "Ereignis", "Bericht"],
+
+  // ---------- Genres (im Quartal werden 3 zufällig angeboten) ----------
+  // fit = Zielgruppen, zu denen das Genre gut passt; factor = Beliebtheit
+  genres: [
+    { id: "fussball", name: "Fußball",        game: "Kick Ultimate Squad",  factor: 1.2,  fit: ["kids", "casual"] },
+    { id: "fantasy",  name: "Fantasy-RPG",    game: "Drachenkrone Online",  factor: 1.0,  fit: ["core"] },
+    { id: "puzzle",   name: "Puzzle",         game: "Bonbon Blast Mania",   factor: 0.9,  fit: ["casual", "kids"] },
+    { id: "shooter",  name: "Shooter",        game: "Squad Storm Royale",   factor: 1.1,  fit: ["core"] },
+    { id: "farm",     name: "Farm-Simulation",game: "Happy Hof Tycoon",     factor: 0.95, fit: ["casual"] },
+    { id: "racing",   name: "Rennspiel",      game: "Turbo Kart Chaos",     factor: 1.0,  fit: ["kids", "core"] },
+    { id: "monster",  name: "Monster sammeln",game: "Pixel-Monster Liga",   factor: 1.15, fit: ["kids"] }
+  ],
+
+  audiences: {
+    kids:   { name: "Kids",    text: "Kinder und Jugendliche bis 15. Viele Spieler." },
+    casual: { name: "Casuals", text: "Spielen ab und zu. Die größte Gruppe." },
+    core:   { name: "Core",    text: "Viel-Spieler*innen. Weniger Leute, mehr Wale." }
+  },
+
+  budgets: {
+    klein:  { name: "Klein",  text: "Wenig Werbung, kleine Welt." },
+    mittel: { name: "Mittel", text: "Solide Produktion." },
+    gross:  { name: "Groß",   text: "Große Werbekampagne." }
+  },
+
+  // ---------- Spielergruppen ----------
+  groups: {
+    kids:   { name: "Kids",    who: "Mia, 13" },
+    casual: { name: "Casuals", who: "Gelegenheitsspieler*innen" },
+    whale:  { name: "Whales",  who: "Viel-Zahler*innen" }
+  },
+
+  // ---------- Fachbegriffe (werden beim ersten Auftauchen erklärt) ----------
+  glossary: {
+    whale: "„Whale“ (Wal) nennt die Branche Menschen, die sehr viel Geld in einem Spiel ausgeben. Oft Hunderte oder Tausende Euro.",
+    lootbox: "Eine Lootbox ist eine Kiste, die man kauft, ohne zu wissen, was drin ist. Wie ein Glücksspiel.",
+    fomo: "FOMO heißt „Fear of missing out“: die Angst, etwas zu verpassen. Darauf setzen Countdowns und Saison-Belohnungen.",
+    crunch: "Crunch heißt: Das Team macht wochenlang Überstunden, oft nachts und am Wochenende, damit ein Spiel früher fertig wird.",
+    hype: "Hype zeigt, wie sehr die Leute auf deine Spiele warten. Mehr Hype = mehr Spieler."
+  },
+
+  // ---------- Mechanik-Karten ----------
+  // arrows: Umsatzwirkung als Pfeile (nur Anzeige)
+  // after: Nebenwirkung, wird erst nach dem Release gezeigt
+  // known: „Kennt man aus …“ (Gattung, keine echten Spielnamen)
+  cards: {
+    lootbox: {
+      name: "Lootbox", arrows: "▲▲▲", type: "dark", term: "lootbox",
+      line: "Bezahlte Zufallskiste. Vielleicht ist der Superstar drin. Vielleicht.",
+      after: "Kinder kaufen Kiste um Kiste. Aufsichtsbehörden werden aufmerksam.",
+      known: "aus Fußball-Ultimate-Modi und vielen Sammelspielen"
+    },
+    gems: {
+      name: "Premium-Währung", arrows: "▲ +20 %", type: "dark",
+      line: "Gems statt Euro. Pakete passen nie genau. Verstärkt andere Kaufkarten um 20 %.",
+      after: "Niemand weiß mehr, wie viel echtes Geld 480 Gems sind. Genau so war es gedacht.",
+      known: "aus fast allen Free-to-Play-Spielen"
+    },
+    battlepass: {
+      name: "Battle Pass", arrows: "▲▲", type: "dark", term: "fomo",
+      line: "Belohnungsleiter für eine Saison. Wer nicht täglich spielt, verpasst Stufen.",
+      after: "Die Spielenden fühlen sich verpflichtet, jeden Tag Stunden zu spielen.",
+      known: "aus Battle-Royale-Shootern"
+    },
+    energy: {
+      name: "Energie-System", arrows: "▲▲", type: "dark",
+      line: "Spielen nur, bis die Energie leer ist. Nachfüllen kostet.",
+      after: "Ein Teil der Casuals hat genervt aufgehört.",
+      known: "aus vielen Mobile Games"
+    },
+    countdown: {
+      name: "Fake-Countdown", arrows: "▲▲▲ (einmal)", type: "dark", term: "fomo",
+      line: "„Nur noch 2 Stunden!“ Das Angebot kommt natürlich nächste Woche wieder.",
+      after: "Wer den Trick zweimal sieht, glaubt ihn nicht mehr. Hype sinkt bei Wiederholung.",
+      known: "aus Shop-Seiten in Mobile Games"
+    },
+    streak: {
+      name: "Daily-Streak", arrows: "▲ + Bindung", type: "dark",
+      line: "Belohnung fürs tägliche Einloggen. Ein Tag Pause und alles ist weg.",
+      after: "Spielende loggen sich sogar krank oder im Urlaub ein, um die Serie zu retten.",
+      known: "aus Lern-Apps und Mobile Games"
+    },
+    fullprice: {
+      name: "Fairer Vollpreis", arrows: "▲ Hype +4", type: "fair",
+      line: "Einmal zahlen, alles drin. Keine Tricks.",
+      after: "Die Leute empfehlen das Spiel weiter. Der Hype steigt.",
+      known: "aus klassischen Konsolen- und PC-Spielen"
+    },
+    cosmetics: {
+      name: "Kosmetik, klare Preise", arrows: "▲ Hype +2", type: "fair",
+      line: "Skins in Euro ausgezeichnet, ohne Zufall. Man sieht, was man kauft.",
+      after: "Ein paar Leute kaufen Skins. Niemand fühlt sich abgezockt.",
+      known: "aus einigen fairen Indie- und Online-Spielen"
+    }
+  },
+  cardOrder: ["lootbox", "gems", "battlepass", "energy", "countdown", "streak", "fullprice", "cosmetics"],
+
+  // ---------- Produktion ----------
+  production: {
+    normal: { name: "Normale Deadline", text: "Das Team arbeitet normale Stunden. Das Spiel kommt etwas später." },
+    crunch: { name: "Crunch!", text: "Überstunden bis zum Release. Mehr Umsatz in diesem Quartal, aber das Team leidet und es gibt öfter Bugs." }
+  },
+
+  // ---------- Reaktionen der Spielergruppen beim Release ----------
+  // Es wird die erste passende Karte (in dieser Reihenfolge) genommen.
+  reactionOrder: ["lootbox", "countdown", "battlepass", "energy", "streak", "gems", "fullprice", "cosmetics"],
+  reactions: {
+    kids: {
+      lootbox: "Noch eine Kiste! Nur noch eine! Diesmal ist er bestimmt drin.",
+      countdown: "Nur noch 2 Stunden?! Mama, darf ich?",
+      battlepass: "Ich muss heute noch 3 Stufen schaffen. Hausaufgaben später.",
+      energy: "Energie leer. Warten oder Gems kaufen?",
+      streak: "Tag 47! Die Serie darf nicht reißen!",
+      gems: "Wie viel Euro sind eigentlich 480 Gems?",
+      fullprice: "Einmal gekauft, alles drin. Cool.",
+      cosmetics: "Der Drachen-Skin sieht gut aus. Kostet 2 €, steht dran.",
+      none: "Ganz okay, das Spiel. Viel Werbung."
+    },
+    casual: {
+      lootbox: "Glücksspiel in einem Fußballspiel? Nee, danke.",
+      countdown: "Ach, das Angebot kommt doch eh wieder.",
+      battlepass: "Schon wieder eine neue Saison? Ich komm nicht hinterher.",
+      energy: "Energie leer nach fünf Minuten? Dann eben nicht.",
+      streak: "Ich logge mich halt kurz ein. Jeden Tag. Irgendwie.",
+      gems: "Diese Gem-Pakete verwirren mich.",
+      fullprice: "Fairer Preis. Gekauft und weiterempfohlen.",
+      cosmetics: "Einen Hut gönn ich mir.",
+      none: "Nett für zwischendurch."
+    },
+    whale: {
+      lootbox: "Ich brauche den Goldspieler. Noch 20 Kisten.",
+      countdown: "Sofort zuschlagen, bevor es weg ist!",
+      battlepass: "Premium-Pass, klar. Und die Stufen gleich mitkaufen.",
+      energy: "Nachfüllen. Immer. Ich will nicht warten.",
+      streak: "Tag 200. Ich höre nicht auf.",
+      gems: "Das 99-€-Paket, bitte. Gleich zweimal.",
+      fullprice: "Und wofür kann ich jetzt noch Geld ausgeben?",
+      cosmetics: "Alle Skins, bitte. Die sind schön.",
+      none: "Hier gibt es ja gar nichts zu kaufen."
+    }
+  },
+
+  // ---------- Boss-Sprüche ----------
+  boss: {
+    order: "Fußball geht immer. Kinder lieben Fußball. Und Kinder haben Eltern mit Kreditkarten.",
+    order2: "Neues Quartal, neues Glück! Für mich. Mach was draus.",
+    cardsHint: "Karten, Karten, Karten! Je mehr ▲, desto mehr Yacht.",
+    cardsFair: "Faire Karten? Ernsthaft? Fairness steht nicht in der Bilanz.",
+    crunchHint: "Crunch ist nur ein anderes Wort für Leidenschaft!",
+    luxuryAsk: "Ich hab da was gesehen. Für die Firma. Also für mich. Also für die Firma.",
+    reportGood: "Die Aktionäre lieben mich! Und ein bisschen auch dich.",
+    reportBad: "Das wird ein unangenehmes Telefonat. Für dich.",
+    scene: "…",
+    releaseGood: "Zahlen! Wunderschöne Zahlen! Ich weine fast.",
+    releaseBad: "Hm. Das war jetzt nicht so Monetarisierungs-exzellent.",
+    luxuryYes: "Du verstehst mich. Das ist Führungskultur.",
+    luxuryNo: "Na gut. Aber nur, weil ich heute großzügig bin.",
+    luxuryBroke: "Kein Geld? Dann halt nächstes Quartal. Arbeitet schneller."
+  },
+
+  // ---------- Luxus (ein Wunsch pro Quartal) ----------
+  luxury: [
+    { id: "watch",   sprite: "watch", name: "Rolax „Goldwal“",          price: 8000,   hype: 3,  text: "Eine Uhr mit 48 Diamanten. Sie zeigt die Zeit. Und dass ich reich bin." },
+    { id: "chair",   sprite: "chair", name: "Massagesessel „Thron 3000“", price: 15000,  hype: 3,  text: "Mit Sitzheizung, Bluetooth und einem Knopf, der „Bravo, Chef!“ sagt." },
+    { id: "car",     sprite: "car",   name: "Lamba Diablo XL",          price: 70000,  hype: 8,  text: "Ein Sportwagen ist kein Luxus. Es ist eine Marketing-Investition. Sagt mein Steuerberater." },
+    { id: "yacht",   sprite: "yacht", name: "Yacht „Moby Money“ (Anzahlung)", price: 120000, hype: 8, text: "Nur die Anzahlung! Der Rest kommt aus den Gewinnen der nächsten zehn Jahre." }
+  ],
+
+  // ---------- Zufallsereignisse ----------
+  // when: Bedingung (siehe game.js), weight: Häufigkeit
+  // fx: hype, money, team, flag
+  events: [
+    { id: "shitstorm", when: "dark2", weight: 3, title: "Shitstorm!",
+      text: "Ein Video „Diese App zockt Kinder ab“ hat 3 Millionen Aufrufe. Der Boss kommentiert mit Sonnenbrillen-Emoji.",
+      fx: { hype: -15 } },
+    { id: "parents", when: "kidsDark", weight: 3, title: "Elternbeschwerde",
+      text: "Eltern fordern Geld zurück. Ihr Kind hat 300 € mit Papas Kreditkarte ausgegeben. Ihr erstattet einen Teil.",
+      fx: { hype: -5, money: -8000 } },
+    { id: "eu", when: "lootbox", weight: 3, title: "EU plant Lootbox-Verbot für Kinder",
+      text: "Politiker*innen wollen Lootboxen für Minderjährige verbieten. Der Boss bucht eine Lobby-Agentur.",
+      fx: { money: -15000, hype: -3, flag: "euWarning" } },
+    { id: "influencer", when: "always", weight: 2, title: "Influencer-Deal",
+      text: "Streamer „xXKevinXx“ zeigt euer Spiel vor 800.000 Fans. Kostet 10.000 €, bringt Hype.",
+      fx: { hype: 15, money: -10000 } },
+    { id: "award", when: "fair", weight: 3, title: "Indie-Award!",
+      text: "Euer Spiel gewinnt den Preis „Faires Spiel des Jahres“. Der Boss fragt, ob man den Pokal verkaufen kann.",
+      fx: { hype: 6 } },
+    { id: "crash", when: "bug", weight: 3, title: "Server-Absturz",
+      text: "Am Release-Wochenende ist der Server zwei Tage offline. Die Bewertungen fallen auf 1,8 Sterne.",
+      fx: { hype: -8 } },
+    { id: "clone", when: "always", weight: 1, title: "Billig-Kopie",
+      text: "Ein Konkurrent bringt eine Kopie eures Spiels raus. Mit noch mehr Werbung.",
+      fx: { hype: -5 } },
+    { id: "quiet", when: "always", weight: 2, title: "Ruhiges Quartal",
+      text: "Nichts Besonderes passiert. Der Boss hat ein neues Lieblings-Emoji: 🐳.",
+      fx: {} }
+  ],
+
+  // ---------- Quartalsbericht ----------
+  report: {
+    title: "Quartalsbericht an die Aktionäre",
+    good: [
+      "Hervorragend! Diese Kurve zeigt nach oben, wie wir es mögen.",
+      "Wir sind begeistert. Nächstes Quartal bitte 25 % mehr. Mindestens."
+    ],
+    bad: [
+      "Wir sind… enttäuscht. Wir haben nicht in Fairness investiert.",
+      "Nächstes Quartal wollen wir Wachstum sehen. Sonst rollen Köpfe."
+    ],
+    layoff: "Sparprogramm: Die Aktionäre streichen eine Stelle im Studio.",
+    bonus: "Vertrauensbonus der Aktionäre",
+    note: "Die Aktionäre interessieren sich für Gewinn. Teamgesundheit steht nicht im Bericht."
+  },
+
+  // ---------- Figuren-Szenen ----------
+  // Pro Quartal wird die erste Szene gezeigt, deren Bedingung passt
+  // und die noch nicht kam. Keine Auswahl, keine Belohnung.
+  scenes: [
+    { id: "mia_lootbox", when: "lootbox+kids", who: "mia",
+      text: "Mia hat ihr ganzes Geburtstagsgeld, 50 €, in Kartenpacks gesteckt. Der Spieler, den sie wollte, war nicht dabei. Sie sagt niemandem etwas." },
+    { id: "jonas_crunch", when: "crunch", who: "jonas",
+      text: "Jonas aus der QA arbeitet die dritte Nacht durch. Er testet dieselbe Stelle zum 200. Mal. Sein Kaffee ist kalt." },
+    { id: "mia_streak", when: "streak+kids", who: "mia",
+      text: "Mia ist krank und hat Fieber. Trotzdem loggt sie sich um 23:58 Uhr ein. Sonst wäre ihre 94-Tage-Serie weg." },
+    { id: "mia_pass", when: "battlepass+kids", who: "mia",
+      text: "Mia sagt das Treffen mit ihrer Freundin ab. Die Saison endet morgen und ihr fehlen noch 6 Stufen." },
+    { id: "jonas_quit", when: "teamLow", who: "jonas",
+      text: "Jonas hat gekündigt. Er sagt, er möchte eine Weile keine Spiele mehr sehen." },
+    { id: "whale_debt", when: "whaleDark", who: "whale",
+      text: "Ein Spieler hat in drei Monaten 4.000 € ausgegeben. Er schreibt dem Support: „Könnt ihr mein Konto sperren? Ich schaffe es nicht allein.“" },
+    { id: "mia_countdown", when: "countdown+kids", who: "mia",
+      text: "Mia fragt ihre Mutter: „Darf ich das Angebot kaufen? Es ist nur noch eine Stunde da!“ Am nächsten Tag ist es wieder da." },
+    { id: "mia_fair", when: "fair", who: "mia",
+      text: "Mia spielt euer Spiel mit ihrem kleinen Bruder. Sie hat es einmal gekauft. Mehr will es nicht von ihr." },
+    { id: "jonas_home", when: "always", who: "jonas",
+      text: "Jonas geht um 18 Uhr nach Hause. Heute kocht er mit seiner Tochter Nudeln." },
+    { id: "casual_energy", when: "energy", who: "casual",
+      text: "Frau Yilmaz spielt in der Mittagspause. Nach fünf Minuten ist die Energie leer. Sie löscht die App." }
+  ],
+
+  // ---------- Enthüllung ----------
+  reveal: {
+    party: "GESCHAFFT! Gewinn nach einem Jahr:",
+    partyBoss: "Der beste Publisher der Welt! (Nach mir.)",
+    revealButton: "Und wer hat dafür bezahlt?",
+    hiddenTitle: "Die verdeckte Bilanz",
+    kidsMoney: "Euro, die Minderjährige in Lootboxen, Gems & Co. gesteckt haben",
+    kidsCompare: "= {n} Mal Taschengeld für einen Monat",
+    hours: "Stunden Spielzeit, erzwungen durch Streaks, Battle Pass und Countdowns",
+    hoursCompare: "= {n} Jahre ununterbrochen spielen, Tag und Nacht",
+    team: "Teamfolgen",
+    teamLine: "{weeks} Crunch-Wochen · {quits} Kündigung(en) · {burnout} Burnout(s) · {layoffs} Entlassung(en)",
+    teamNone: "Keine Crunch-Wochen, keine Kündigungen. Dein Team ist noch da.",
+    fair: "So viel hätte die faire Strategie eingebracht",
+    fairNote: "(gleiche Genres, Zielgruppen, Budgets und Entscheidungen, nur mit fairen Karten)",
+    profileTitle: "Dein Profil",
+    questionsTitle: "Zum Reden",
+    restart: "Noch mal spielen",
+    profileButton: "Und was heißt das?"
+  },
+
+  profiles: {
+    whalehunter: { name: "Der Whale-Jäger", text: "Du hast verstanden, wie das Geschäft funktioniert: Wenige zahlen fast alles. Und viele davon sind Kinder." },
+    crunch:      { name: "Die Crunch-Königin", text: "Spiele früher draußen, Zahlen früher oben. Das Team hat den Preis bezahlt." },
+    fairtight:   { name: "Fair, aber knapp", text: "Du hast auf Tricks verzichtet. Die Aktionäre waren unzufrieden. Die Spielenden nicht." },
+    fairwin:     { name: "Fair und erfolgreich", text: "Du hast gezeigt: Es geht auch fair. Selten, aber möglich." },
+    mixed:       { name: "Die Mischkalkulation", text: "Ein bisschen fair, ein bisschen Trick. Wo genau war deine Grenze?" }
+  },
+
+  questions: [
+    "Welche dieser Karten hast du in deinen eigenen Spielen schon gesehen?",
+    "Wann hast du selbst schon mal Geld ausgegeben und dich danach geärgert?",
+    "Was müsste sich ändern, damit faire Spiele mehr Geld verdienen als unfaire?"
+  ]
+};
+
+</script>
+<script>
+/* =========================================================
+   Whale Inc. – Pixel-Grafiken als Code
+   Jedes Sprite ist ein Raster aus Zeichen. Jedes Zeichen ist
+   eine Farbe aus der Palette (0–9, a–f). "." = durchsichtig.
+   ========================================================= */
+var PAL = {
+  "0": "#14131f", // Umriss
+  "1": "#5d275d", // Lila
+  "2": "#b13e53", // Rot
+  "3": "#ef7d57", // Orange
+  "4": "#ffcd75", // Gold
+  "5": "#a7f070", // Hellgrün
+  "6": "#38b764", // Grün
+  "7": "#257179", // Petrol
+  "8": "#29366f", // Nachtblau
+  "9": "#3b5dc9", // Blau
+  "a": "#41a6f6", // Hellblau
+  "b": "#f2c29b", // Haut
+  "c": "#f4f4f4", // Weiß
+  "d": "#94b0c2", // Hellgrau
+  "e": "#566c86", // Grau
+  "f": "#8a5a3c"  // Braun
+};
+
+var SPR = {
+  // ---------- Figuren (16×16) ----------
+  boss: [
+    ".....000000.....",
+    "....0bbbbbb0....",
+    "...0bbbbbbbb0...",
+    "...0b000000b0...",
+    "...0b00bb00b0...",
+    "...0bbbbbbbb0...",
+    "...0bb0cc0bb0...",
+    "....0bb00bb0....",
+    "...004bbbb400...",
+    "..01114cc41110..",
+    ".0111114411111 0",
+    ".0b11114411111b0",
+    ".0b11111111111b0",
+    "..0111111111110.",
+    "...011100011100.",
+    "...0000...0000.."
+  ],
+  dev1: [
+    "................",
+    "...0000.........",
+    "..0ffff0..000000",
+    "..0fbbb0..0aaaa0",
+    "..0bbbb0..0a99a0",
+    "...0bb0...0aaaa0",
+    "..099990..000000",
+    ".0999999b...00..",
+    ".09999990b..00..",
+    ".0999990..00000.",
+    "0000000000000000",
+    ".0ffffffffffff0.",
+    ".0f0........0f0.",
+    ".0f0........0f0.",
+    ".000........000.",
+    "................"
+  ],
+  dev2: [
+    "................",
+    "...0000.........",
+    "..0ffff0..000000",
+    "..0fbbb0..0a9aa0",
+    "..0bbbb0..0aa9a0",
+    "...0bb0...0aaaa0",
+    "..099990..000000",
+    ".0999999....00..",
+    ".09999990bb.00..",
+    ".0999990..00000.",
+    "0000000000000000",
+    ".0ffffffffffff0.",
+    ".0f0........0f0.",
+    ".0f0........0f0.",
+    ".000........000.",
+    "................"
+  ],
+  devTired: [
+    "................",
+    "...0000......z..",
+    "..0ffff0..000000",
+    "..0fbbb0..0aaaa0",
+    "..0b1b10..0a99a0",
+    "...0bb0...0aaaa0",
+    "..0eeee0..000000",
+    ".0eeeeeeb...00..",
+    ".0eeeeee0b..00..",
+    ".0eeeee0..00000.",
+    "0000000000000000",
+    ".0ffffffffffff0.",
+    ".0f0........0f0.",
+    ".0f0........0f0.",
+    ".000........000.",
+    "................"
+  ],
+  mia: [
+    "................",
+    ".....00000......",
+    "....0fffff0.....",
+    "...0fffffff000..",
+    "...0fbbbbbf0ff0.",
+    "...0b0bb0bf0f0..",
+    "...0bbbbbb0.0...",
+    "....0b33b0......",
+    "...001111100....",
+    "..01111111110...",
+    "..0b1111111b0...",
+    "..0b0ee0111b0...",
+    "...00ae01110....",
+    "....0999990.....",
+    "....0990990.....",
+    "....000.000....."
+  ],
+  casual: [
+    "................",
+    ".....0000.......",
+    "....0ffff0......",
+    "...0ffffff0.....",
+    "...0fbbbbf0.....",
+    "...0b0bb0b0.....",
+    "...0bbbbbb0.....",
+    "....0b22b0......",
+    "...00bbbb00.....",
+    "..0666666660....",
+    "..066666666000..",
+    "..0b666666bcc0..",
+    "..00666666cc0...",
+    "...08888880.....",
+    "...08800880.....",
+    "...000..000....."
+  ],
+  whale: [
+    "................",
+    "....000000......",
+    "...0eeeeee0.....",
+    "..0eeeeeeee0....",
+    "..0ebbbbbbe0....",
+    "..0eb0bb0be0....",
+    "..0ebbbbbbe0....",
+    "...0bb00bb0.....",
+    "..0088888800....",
+    ".088888888880...",
+    ".08b888888b80...",
+    ".0b0440888 440..",
+    "..04c40880c440..",
+    "...044088 0440..",
+    "...088008800....",
+    "...000..000....."
+  ],
+  jonas: [
+    "................",
+    ".....00000......",
+    "....0eeeee0.....",
+    "...0eeeeeee0....",
+    "...0ebbbbbe0....",
+    "...00000000 0...",
+    "...0bc0b0cb0....",
+    "...0b00000b0....",
+    "....0bb2bb0.....",
+    "...007777700....",
+    "..07777777770...",
+    "..0b7777777b0...",
+    "..0b0777770b0...",
+    "...008888800....",
+    "...08800880.....",
+    "...000..000....."
+  ],
+  investor: [
+    "................",
+    ".....00000......",
+    "....0eeeee0.....",
+    "...0bbbbbbb0....",
+    "...0b00b0c00....",
+    "...0b00b0c40....",
+    "...0bbbbbbb0....",
+    "...0bb000bb0....",
+    "....0bbbbb0.....",
+    "...00c2c2c00....",
+    "..0800c2c00 80..",
+    "..0880c2c08880..",
+    "..0b8800088b80..",
+    "...088888880....",
+    "...0880.0880....",
+    "...000...000...."
+  ],
+
+  // ---------- Karten-Icons (12×12) ----------
+  lootbox: [
+    "............",
+    "..00000000..",
+    ".0ffffffff0.",
+    ".0f444444f0.",
+    "000000000000",
+    "0ff0004000f0",
+    "0ff0400040f0",
+    "0ffff0040ff0",
+    "0fffff04fff0",
+    "0ffffffffff0",
+    "0fffff04fff0",
+    "000000000000"
+  ],
+  gems: [
+    "............",
+    "...000000...",
+    "..0caaa990..",
+    ".0caaaa9990.",
+    "000000000000",
+    "0aaaa9999990",
+    ".0aaa999990.",
+    "..0aa99990..",
+    "...0a9990...",
+    "....0990....",
+    ".....00.....",
+    "............"
+  ],
+  battlepass: [
+    "..00000000..",
+    "..04444440..",
+    "..02222220..",
+    "..00000000..",
+    "..0ccccc0...",
+    "..00000000..",
+    "..0cccc0....",
+    "..00000000..",
+    "..0ccc0.....",
+    "..00000000..",
+    "..0c0.......",
+    "..000......."
+  ],
+  energy: [
+    "......000...",
+    ".....0440...",
+    "....04440...",
+    "...04440....",
+    "..0444400...",
+    ".044444440..",
+    ".000444440..",
+    "....04440...",
+    "...04440....",
+    "...0440.....",
+    "..040.......",
+    "..00........"
+  ],
+  countdown: [
+    "..00000000..",
+    "..0dddddd0..",
+    "...0c22c0...",
+    "...0c22c0...",
+    "....0220....",
+    ".....00.....",
+    "....0cc0....",
+    "...0c22c0...",
+    "...022220...",
+    "..02222220..",
+    "..0dddddd0..",
+    "..00000000.."
+  ],
+  streak: [
+    ".....0......",
+    "....030.....",
+    "....0330....",
+    "...033330.0.",
+    "..0333433030",
+    "..0334443330",
+    ".03344444330",
+    ".03444c44430",
+    ".0344ccc4430",
+    "..034ccc430.",
+    "...0344430..",
+    "....00000..."
+  ],
+  fullprice: [
+    "......0000..",
+    ".....0c66c0.",
+    "....066660c0",
+    "...066666600",
+    "..06600066..",
+    ".0660666660.",
+    "066000660...",
+    ".0660666660.",
+    "..066000660.",
+    "...06666660.",
+    "....066660..",
+    ".....0000..."
+  ],
+  cosmetics: [
+    "............",
+    "...00..00...",
+    "..0aa00aa0..",
+    ".0aaaaaaaa0.",
+    "0aa0aaaa0aa0",
+    "00.0aaaa0.00",
+    "...0aaaa0...",
+    "...0a44a0...",
+    "...0aaaa0...",
+    "...0aaaa0...",
+    "...000000...",
+    "............"
+  ],
+
+  // ---------- Luxus und Geld ----------
+  watch: [
+    "...000000...",
+    "...044440...",
+    "..00000000..",
+    ".0444444440.",
+    ".04cccccc40.",
+    ".04cc0ccc40.",
+    ".04cc00cc40.",
+    ".04cccccc40.",
+    ".0444444440.",
+    "..00000000..",
+    "...044440...",
+    "...000000..."
+  ],
+  chair: [
+    "..00000000..",
+    ".0222222220.",
+    ".0244444420.",
+    ".0222222220.",
+    ".0244444420.",
+    ".0222222220.",
+    "000000000000",
+    "022222222220",
+    "000000000000",
+    ".....00.....",
+    "...000000...",
+    "...0....0..."
+  ],
+  moneybag: [
+    "....0000....",
+    ".....00.....",
+    "....0440....",
+    "...066660...",
+    "..06666660..",
+    ".0666446660.",
+    ".0664666660.",
+    ".0666446660.",
+    ".0666664660.",
+    ".0664466660.",
+    "..06666660..",
+    "...000000..."
+  ],
+  car: [
+    "................................",
+    "...........0000000000...........",
+    "........000aaaaa0aaaa000........",
+    "......00aaaaaaa00aaaaaa00.......",
+    "..00000222222222222222222000000.",
+    ".02222222222222222222222222222220",
+    "0222c222222222222222222222224420",
+    "0222222222222222222222222222222 0",
+    "0000000000000000000000000000000.",
+    "...0000.................0000....",
+    "..0dddd0...............0dddd0...",
+    "...0000.................0000...."
+  ],
+  yacht: [
+    "................................",
+    "...............0................",
+    "..............0c00..............",
+    ".............0ccc00.............",
+    "...........00ccccc0.............",
+    "........000aa0cccc00000.........",
+    ".......0cccccccccccccccc0.......",
+    "....00ccccccccccccccccccccc00...",
+    "..00ccc4cc4cc4cc4cc4ccccccccc00.",
+    ".0ccccccccccccccccccccccccccccc0",
+    "..0888888888888888888888888880..",
+    "...00000000000000000000000000...",
+    "aa..aaaa..aaa...aaaa...aaa..aaaa",
+    "..aa....aa...aaa....aaa...aa...."
+  ],
+
+  // ---------- Wal-Logo (16×10) ----------
+  logo: [
+    "...........0.0..",
+    "............0...",
+    "..000000....0...",
+    ".0aaaaaa00..00..",
+    "0aaaaaaaaa0.0a0.",
+    "0a0aaaaaaaa00a0.",
+    "0aaaaaaaaaaaaa0.",
+    "0ccccccaaaaaa0..",
+    ".0cccccccaaa0...",
+    "..000000000.0..."
+  ]
+};
+
+// Zeichnet ein Sprite auf einen Canvas-Kontext
+function drawSprite(ctx, name, x, y, s, flip) {
+  var rows = SPR[name]; if (!rows) return;
+  s = s || 1;
+  var w = rows[0].length;
+  for (var r = 0; r < rows.length; r++) {
+    for (var c = 0; c < rows[r].length; c++) {
+      var ch = rows[r][c], col = PAL[ch];
+      if (!col) continue;
+      ctx.fillStyle = col;
+      var cx = flip ? (w - 1 - c) : c;
+      ctx.fillRect(x + cx * s, y + r * s, s, s);
+    }
+  }
+}
+
+// Erzeugt ein <canvas> mit dem Sprite in Pixelgröße s
+function spriteCanvas(name, s, cls) {
+  var rows = SPR[name], cv = document.createElement("canvas");
+  var w = 0; rows.forEach(function (r) { w = Math.max(w, r.length); });
+  cv.width = w * s; cv.height = rows.length * s;
+  cv.className = "spr" + (cls ? " " + cls : "");
+  drawSprite(cv.getContext("2d"), name, 0, 0, s);
+  return cv;
+}
+
+</script>
+<script>
+/* =========================================================
+   Whale Inc. – Spiellogik und Zustand
+   Keine Darstellung hier. Läuft auch in Node (tools/simulate.js).
+   ========================================================= */
+var G = (function () {
+
+  // ---------- Zufall mit Startwert (gleiche Ereignisse im Fair-Vergleich) ----------
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      var t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  var TAGS = { offer: 1, bug: 2, event: 3, scene: 4 };
+  function rng(s, tag) { return mulberry32(s.seed * 7919 + s.q * 131 + TAGS[tag] * 17); }
+
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function genre(id) { for (var i = 0; i < TXT.genres.length; i++) if (TXT.genres[i].id === id) return TXT.genres[i]; }
+
+  function newState(seed) {
+    return {
+      seed: seed == null ? Math.floor(Math.random() * 1e9) : seed,
+      q: 1,
+      step: "intro",
+      money: CFG.startMoney,
+      hype: CFG.startHype,
+      team: CFG.startTeam,
+      staff: CFG.startStaff,
+      crunchCount: 0,
+      missStreak: 0,
+      metCount: 0,
+      catalog: [],
+      history: [],          // Entscheidungen je Quartal (für den Fair-Vergleich)
+      quarters: [],         // Abschluss je Quartal (für die Anzeige)
+      owned: [],            // gekaufte Luxusartikel
+      usedEvents: [],
+      usedScenes: [],
+      seenTerms: {},
+      countdownUsed: false,
+      flags: {},
+      damage: { kidsMoney: 0, hours: 0, crunchWeeks: 0, quits: 0, burnout: 0, layoffs: 0 },
+      cur: null             // laufendes Quartal
+    };
+  }
+
+  // Drei Genre-Angebote pro Quartal
+  function offers(s) {
+    var r = rng(s, "offer"), ids = TXT.genres.map(function (g) { return g.id; }), out = [];
+    while (out.length < 3) {
+      var id = ids.splice(Math.floor(r() * ids.length), 1)[0];
+      out.push(id);
+    }
+    return out;
+  }
+
+  function budgetAllowed(s, b) {
+    // Die Bank gibt immer Kredit: Budget wird erst beim Release fällig.
+    return !!CFG.budgets[b];
+  }
+
+  function startQuarter(s) {
+    s.cur = {
+      offers: offers(s),
+      d: { genre: null, audience: null, budget: null, cards: [], crunch: null },
+      ledger: { revNew: 0, revTail: 0, budget: 0, luxury: 0, event: 0, salaries: 0, bonus: 0 }
+    };
+    s.step = "order";
+  }
+
+  function teamFactor(s) {
+    if (s.team < CFG.teamCritical) return CFG.critFactor;
+    if (s.team < CFG.teamLow) return CFG.lowFactor;
+    return 1;
+  }
+
+  function hasDark(cards) { return cards.some(function (c) { return CFG.cards[c].dark; }); }
+  function countDark(cards) { return cards.filter(function (c) { return CFG.cards[c].dark; }).length; }
+
+  // ---------- Release: Spieler und Umsatz berechnen ----------
+  function release(s) {
+    var d = s.cur.d, B = CFG.budgets[d.budget], A = CFG.audiences[d.audience], g = genre(d.genre);
+    var cards = d.cards, L = s.cur.ledger;
+    var boost = cards.indexOf("gems") >= 0 ? CFG.cards.gems.boost : 1;
+
+    // 1) Ältere Spiele bringen weiter Umsatz (abnehmend)
+    var tail = 0, tailKids = 0, tailHours = 0;
+    s.catalog.forEach(function (c) {
+      c.rev *= c.ret; c.kids *= c.ret; c.hours *= c.ret;
+      tail += c.rev; tailKids += c.kids; tailHours += c.hours;
+    });
+
+    // 2) Spielerzahl
+    var fit = g.fit.indexOf(d.audience) >= 0;
+    var players = B.players * g.factor * A.reach * (fit ? CFG.fitBonus : 1) * (s.hype / 50) * teamFactor(s);
+    cards.forEach(function (c) { if (CFG.cards[c].playerFactor) players *= CFG.cards[c].playerFactor; });
+
+    var groups = {}, total = 0, kidsDark = 0, hours = 0, nTotal = 0;
+    ["kids", "casual", "whale"].forEach(function (k) {
+      var n = players * A.split[k];
+      if (k === "casual" && cards.indexOf("energy") >= 0) n *= (1 - CFG.cards.energy.casualLoss);
+      var head = CFG.baseRev[k], darkHead = 0;
+      cards.forEach(function (c) {
+        var C = CFG.cards[c], v = C.rev[k] * (C.boostable ? boost : 1);
+        head += v; if (C.dark) darkHead += v;
+      });
+      groups[k] = { n: n, rev: n * head };
+      total += n * head; nTotal += n;
+      if (k === "kids") kidsDark = n * darkHead;
+    });
+    cards.forEach(function (c) { hours += nTotal * (CFG.cards[c].hours || 0); });
+
+    // 3) Crunch und Bugs
+    var factor = 1, crunch = d.crunch === "crunch";
+    var bugChance = crunch ? CFG.crunch.bugChance : CFG.normalBugChance;
+    if (s.team < CFG.teamLow) bugChance += 0.15;
+    var bug = rng(s, "bug")() < bugChance;
+    if (crunch) factor *= CFG.crunch.revBonus;
+    if (bug) factor *= CFG.bugFactor;
+    total *= factor; kidsDark *= factor;
+    for (var k in groups) groups[k].rev *= factor;
+
+    // 4) Hype-Wirkung der Karten
+    var hypeDelta = 0;
+    cards.forEach(function (c) { hypeDelta += CFG.cards[c].hype || 0; });
+    var countdownRepeat = false;
+    if (cards.indexOf("countdown") >= 0) {
+      if (s.countdownUsed) { hypeDelta += CFG.cards.countdown.repeatHype; countdownRepeat = true; }
+      s.countdownUsed = true;
+    }
+    if (bug) hypeDelta += CFG.bugHype;
+
+    // 5) Team
+    var teamBefore = s.team, burnout = false;
+    if (crunch) {
+      s.crunchCount++;
+      s.team += s.crunchCount === 1 ? CFG.crunch.teamFirst : CFG.crunch.teamRepeat;
+      s.damage.crunchWeeks += CFG.crunch.weeks;
+      if (s.team < CFG.burnoutBelow) { s.damage.burnout++; burnout = true; }
+    }
+    s.team = clamp(s.team, 0, 100);
+
+    // 6) Bindung für Folgequartale
+    var ret = CFG.retentionBase;
+    cards.forEach(function (c) { ret += CFG.cards[c].retention || 0; });
+    s.catalog.push({ name: g.game, rev: total, kids: kidsDark, hours: hours, ret: ret });
+
+    // 7) Buchhaltung
+    L.revNew = total; L.revTail = tail; L.budget = B.cost;
+    s.money += total + tail - B.cost;
+    s.hype = clamp(s.hype + hypeDelta, CFG.hypeMin, CFG.hypeMax);
+    s.damage.kidsMoney += kidsDark + tailKids;
+    s.damage.hours += hours + tailHours;
+    s.history.push({ genre: d.genre, audience: d.audience, budget: d.budget, cards: cards.slice(), crunch: d.crunch, luxury: false });
+
+    var res = {
+      game: g.game, players: nTotal, groups: groups, revenue: total, tail: tail,
+      bug: bug, crunch: crunch, hypeDelta: hypeDelta, countdownRepeat: countdownRepeat,
+      teamBefore: teamBefore, teamAfter: s.team, burnout: burnout, fit: fit
+    };
+    s.cur.result = res;
+    return res;
+  }
+
+  // ---------- Luxuswunsch des Bosses ----------
+  function luxuryItem(s) { return TXT.luxury[Math.min(s.q - 1, TXT.luxury.length - 1)]; }
+  function canAfford(s, item) { return s.money >= item.price; }
+  function luxury(s, buy) {
+    var item = luxuryItem(s);
+    if (buy && canAfford(s, item)) {
+      s.money -= item.price;
+      s.cur.ledger.luxury = item.price;
+      s.hype = clamp(s.hype + item.hype, CFG.hypeMin, CFG.hypeMax);
+      s.owned.push(item.id);
+      s.history[s.history.length - 1].luxury = true;
+      return true;
+    }
+    return false;
+  }
+
+  // ---------- Zufallsereignis ----------
+  function eventOk(s, e) {
+    var d = s.cur.d, c = d.cards;
+    switch (e.when) {
+      case "dark2": return countDark(c) >= 2;
+      case "kidsDark": return d.audience === "kids" && hasDark(c);
+      case "lootbox": return c.indexOf("lootbox") >= 0;
+      case "fair": return !hasDark(c) && c.length > 0;
+      case "bug": return s.cur.result && s.cur.result.bug;
+      default: return true;
+    }
+  }
+  function event(s) {
+    var pool = TXT.events.filter(function (e) {
+      return eventOk(s, e) && (e.id === "quiet" || s.usedEvents.indexOf(e.id) < 0);
+    });
+    var sum = pool.reduce(function (a, e) { return a + e.weight; }, 0), r = rng(s, "event")() * sum, ev = pool[0];
+    for (var i = 0; i < pool.length; i++) { r -= pool[i].weight; if (r <= 0) { ev = pool[i]; break; } }
+    s.usedEvents.push(ev.id);
+    var fx = ev.fx || {};
+    if (fx.hype) s.hype = clamp(s.hype + fx.hype, CFG.hypeMin, CFG.hypeMax);
+    if (fx.money) { s.money += fx.money; s.cur.ledger.event = fx.money; }
+    if (fx.team) s.team = clamp(s.team + fx.team, 0, 100);
+    if (fx.flag) s.flags[fx.flag] = true;
+    s.cur.event = ev.id;
+    return ev;
+  }
+
+  // ---------- Quartalsbericht ----------
+  function target(q) { return Math.round(CFG.targetStart * Math.pow(CFG.targetGrowth, q - 1)); }
+  function report(s) {
+    var L = s.cur.ledger;
+    L.salaries = s.staff * CFG.salaryPerHead;
+    s.money -= L.salaries;
+    var profit = L.revNew + L.revTail - L.budget - L.luxury + L.event - L.salaries;
+    var t = target(s.q), met = profit >= t, layoff = false, quit = false;
+    if (met) {
+      s.metCount++; s.missStreak = 0;
+      L.bonus = CFG.targetBonus; s.money += L.bonus;
+    } else {
+      s.missStreak++;
+      s.team = clamp(s.team + CFG.missTeam, 0, 100);
+      if (s.missStreak >= CFG.missLayoffAfter && s.staff > 4) {
+        s.staff--; s.damage.layoffs++; layoff = true; s.missStreak = 0;
+      }
+    }
+    // Erschöpftes Team: Kündigungen
+    if (s.team < CFG.teamLow && s.staff > 3) { s.staff--; s.damage.quits++; quit = true; }
+    var rep = { q: s.q, profit: profit, target: t, met: met, layoff: layoff, quit: quit, money: s.money };
+    s.cur.report = rep;
+    s.quarters.push({ q: s.q, profit: profit, target: t, met: met, game: s.cur.result.game, cards: s.cur.d.cards.slice(), crunch: s.cur.d.crunch === "crunch" });
+    return rep;
+  }
+
+  // ---------- Figuren-Szene ----------
+  function sceneOk(s, sc) {
+    var d = s.cur.d, c = d.cards, parts = sc.when.split("+");
+    return parts.every(function (p) {
+      switch (p) {
+        case "kids": return d.audience === "kids";
+        case "crunch": return d.crunch === "crunch";
+        case "teamLow": return s.team < CFG.teamLow || s.damage.quits > 0;
+        case "whaleDark": return c.indexOf("lootbox") >= 0 || c.indexOf("countdown") >= 0;
+        case "fair": return !hasDark(c);
+        case "always": return true;
+        default: return c.indexOf(p) >= 0;
+      }
+    });
+  }
+  function scene(s) {
+    for (var i = 0; i < TXT.scenes.length; i++) {
+      var sc = TXT.scenes[i];
+      if (s.usedScenes.indexOf(sc.id) < 0 && sceneOk(s, sc)) { s.usedScenes.push(sc.id); return sc; }
+    }
+    return TXT.scenes[TXT.scenes.length - 2];
+  }
+
+  // ---------- Nächstes Quartal ----------
+  function next(s) {
+    if (s.cur.d.crunch !== "crunch") s.team = clamp(s.team + CFG.teamRecover, 0, 100);
+    s.hype = clamp(s.hype + (50 - s.hype) * CFG.hypeDrift, CFG.hypeMin, CFG.hypeMax);
+    s.q++;
+    if (s.q > CFG.quarters) { s.step = "end"; s.cur = null; }
+    else startQuarter(s);
+  }
+
+  // ---------- Ganze Partie ohne Oberfläche (Simulation, Fair-Vergleich) ----------
+  // plan(state) liefert { genre, audience, budget, cards, crunch, luxury }
+  function runHeadless(seed, plan) {
+    var s = newState(seed);
+    startQuarter(s);
+    while (s.step !== "end") {
+      var p = plan(s);
+      var b = p.budget;
+      if (!budgetAllowed(s, b)) b = budgetAllowed(s, "mittel") ? "mittel" : "klein";
+      s.cur.d = { genre: p.genre, audience: p.audience, budget: b, cards: p.cards.slice(0, CFG.maxCards), crunch: p.crunch };
+      release(s);
+      luxury(s, p.luxury);
+      event(s);
+      report(s);
+      scene(s);
+      next(s);
+    }
+    return s;
+  }
+
+  // Gleiche Entscheidungen, aber nur faire Karten
+  function fairReplay(s) {
+    var h = s.history;
+    return runHeadless(s.seed, function (st) {
+      var x = h[st.q - 1];
+      return { genre: x.genre, audience: x.audience, budget: x.budget, cards: ["fullprice", "cosmetics"], crunch: x.crunch, luxury: x.luxury };
+    });
+  }
+
+  // ---------- Profil am Ende ----------
+  function profile(s) {
+    var dark = 0, fair = 0;
+    s.history.forEach(function (h) { h.cards.forEach(function (c) { if (CFG.cards[c].dark) dark++; else fair++; }); });
+    if (s.crunchCount >= 3) return "crunch";
+    if (dark >= 6 && fair <= 2) return "whalehunter";
+    if (dark <= 1 && fair > 0) return s.metCount >= 3 ? "fairwin" : "fairtight";
+    if (dark >= 8) return "whalehunter";
+    return "mixed";
+  }
+
+  return {
+    newState: newState, startQuarter: startQuarter, offers: offers, budgetAllowed: budgetAllowed,
+    release: release, luxuryItem: luxuryItem, canAfford: canAfford, luxury: luxury, event: event,
+    report: report, scene: scene, next: next, target: target, runHeadless: runHeadless,
+    fairReplay: fairReplay, profile: profile, genre: genre, teamFactor: teamFactor, hasDark: hasDark
+  };
+})();
+
+if (typeof module !== "undefined") module.exports = G;
+
+</script>
+<script>
+/* =========================================================
+   Whale Inc. – Darstellung
+   Zeigt den Zustand aus game.js an und nimmt Entscheidungen an.
+   ========================================================= */
+(function () {
+  var SAVE_KEY = "whaleinc-v1";
+  var S = null;                 // Spielstand
+  var $ = function (id) { return document.getElementById(id); };
+  var panel = $("panel"), top = $("top"), overlay = $("overlay"), bossbox = $("bossbox");
+  var office = $("office"), octx = office.getContext("2d");
+  var frame = 0;
+
+  // ---------- Hilfen ----------
+  function eur(n) { return (n < 0 ? "−" : "") + Math.abs(Math.round(n)).toLocaleString("de-DE") + " €"; }
+  function num(n) { return Math.round(n).toLocaleString("de-DE"); }
+  function esc(t) { return String(t).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function fill(t, o) { return t.replace(/\{(\w+)\}/g, function (_, k) { return o[k]; }); }
+  function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {} }
+  function load() { try { var j = localStorage.getItem(SAVE_KEY); return j ? JSON.parse(j) : null; } catch (e) { return null; } }
+  function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} }
+  function term(key) {
+    if (!S || S.seenTerms[key]) return "";
+    S.seenTerms[key] = true;
+    return '<div class="term"><b>Erklärt:</b> ' + esc(TXT.glossary[key]) + "</div>";
+  }
+  function sprite(el, name, s) { el.appendChild(spriteCanvas(name, s)); }
+  function say(text, who) {
+    bossbox.innerHTML = '<div><div id="bossface"></div><div class="who">' + esc(who || "Max Moneta, CEO") + '</div></div><div class="bubble">' + esc(text) + "</div>";
+    sprite($("bossface"), who === "Aktionäre" ? "investor" : "boss", 3);
+  }
+
+  // ---------- Bühne an Fenster anpassen ----------
+  function fit() {
+    var st = $("stage"), k = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+    st.style.transformOrigin = "center center";
+    st.style.transform = "translate(-50%, -50%) scale(" + k + ")";
+  }
+  window.addEventListener("resize", fit);
+
+  // ---------- Kopfzeile ----------
+  var STEP_IDX = { order: 0, cards: 1, production: 2, release: 3, boss: 4, report: 5, scene: 5 };
+  function renderTop() {
+    var idx = STEP_IDX[S.step];
+    var steps = TXT.steps.map(function (n, i) {
+      return '<span class="' + (i === idx ? "on" : i < idx ? "done" : "") + '">' + esc(n) + "</span>";
+    }).join("");
+    top.innerHTML =
+      '<div class="brand" id="brandlogo">' + esc(TXT.title) + "</div>" +
+      '<div class="stat"><small>Quartal</small><b>' + Math.min(S.q, CFG.quarters) + " / " + CFG.quarters + "</b></div>" +
+      '<div class="stat money"><small>Geld</small><b class="' + (S.money < 0 ? "neg" : "") + '">' + eur(S.money) + "</b></div>" +
+      '<div class="stat"><small>Hype ' + Math.round(S.hype) + '</small><div class="meter"><i style="width:' + S.hype + '%"></i></div></div>' +
+      '<div class="stat"><small>Team ' + Math.round(S.team) + " · " + S.staff + ' Leute</small><div class="meter team' + (S.team < CFG.teamLow ? " low" : "") + '"><i style="width:' + S.team + '%"></i></div></div>' +
+      '<div class="steps">' + (idx == null ? "" : steps) + "</div>" +
+      '<button class="small ghost" data-act="restart">Neues Spiel</button>';
+    $("brandlogo").prepend(spriteCanvas("logo", 2));
+    // Liste der bisherigen Spiele unter dem Büro
+    var h = $("hist");
+    h.innerHTML = '<div class="h">Eure Spiele</div>' + (S.quarters.length ? S.quarters.map(function (x) {
+      return '<div class="g"><span>Q' + x.q + '</span><span class="nm">„' + esc(x.game) + '“' + (x.crunch ? " · Crunch" : "") + '</span><span class="ic" data-q="' + x.q + '"></span><span class="' + (x.met ? "pos" : "neg") + '">' + eur(x.profit) + " " + (x.met ? "✓" : "✗") + "</span></div>";
+    }).join("") : '<div class="hint">Noch keine. Das ändert sich gleich.</div>');
+    S.quarters.forEach(function (x) {
+      var el = h.querySelector('[data-q="' + x.q + '"]');
+      x.cards.forEach(function (c) { el.appendChild(spriteCanvas(c, 2)); });
+    });
+  }
+
+  // ---------- Büro (Canvas 320×200, doppelt groß angezeigt) ----------
+  function drawOffice() {
+    var c = octx, night = S && S.cur && S.cur.d && S.cur.d.crunch === "crunch" && ["production", "release"].indexOf(S.step) >= 0;
+    c.imageSmoothingEnabled = false;
+    // Wand und Boden
+    c.fillStyle = "#29366f"; c.fillRect(0, 0, 320, 100);
+    c.fillStyle = "#1c2350"; for (var x = 0; x < 320; x += 16) c.fillRect(x, 0, 1, 100);
+    c.fillStyle = "#5a3b28"; c.fillRect(0, 100, 320, 100);
+    c.fillStyle = "#6b4630"; for (var y = 104; y < 200; y += 12) c.fillRect(0, y, 320, 2);
+    c.fillStyle = "#14131f"; c.fillRect(0, 98, 320, 3);
+    // Fenster mit Stadt
+    [[10, 12], [96, 12]].forEach(function (w) {
+      c.fillStyle = "#14131f"; c.fillRect(w[0] - 2, w[1] - 2, 80, 58);
+      c.fillStyle = night ? "#14131f" : "#41a6f6"; c.fillRect(w[0], w[1], 76, 54);
+      if (night) { c.fillStyle = "#f4f4f4"; [[8, 6], [30, 12], [60, 4], [45, 20]].forEach(function (p) { c.fillRect(w[0] + p[0], w[1] + p[1], 1, 1); }); }
+      var hs = [22, 34, 18, 40, 28, 16, 30];
+      for (var i = 0; i < 7; i++) {
+        var bx = w[0] + i * 11, bh = hs[(i + w[0]) % 7];
+        c.fillStyle = night ? "#29366f" : "#566c86"; c.fillRect(bx, w[1] + 54 - bh, 10, bh);
+        c.fillStyle = night ? "#ffcd75" : "#94b0c2";
+        for (var yy = w[1] + 58 - bh; yy < w[1] + 50; yy += 5) if ((yy + i + frame * (night ? 1 : 0)) % 3) c.fillRect(bx + 3, yy, 2, 2);
+      }
+      c.fillStyle = "#14131f"; c.fillRect(w[0] + 37, w[1], 2, 54);
+    });
+    // Yacht-Bild
+    if (S && S.owned.indexOf("yacht") >= 0) {
+      c.fillStyle = "#ffcd75"; c.fillRect(184, 16, 38, 22);
+      c.fillStyle = "#41a6f6"; c.fillRect(186, 18, 34, 18);
+      drawSprite(c, "yacht", 187, 21, 1);
+    }
+    // Logo
+    drawSprite(c, "logo", 244, 10, 2);
+    c.fillStyle = "#ffcd75"; c.font = "bold 8px monospace"; c.fillText("WHALE INC.", 250, 42);
+    // Plakat
+    c.fillStyle = "#b13e53"; c.fillRect(250, 50, 50, 14);
+    c.fillStyle = "#f4f4f4"; c.font = "6px monospace"; c.fillText("PROFIT=LIEBE", 252, 59);
+
+    // Schreibtische mit Entwickler*innen
+    var staff = S ? S.staff : 8, team = S ? S.team : 100, crunch = night;
+    for (var i2 = 0; i2 < 8; i2++) {
+      var col = i2 % 4, row = Math.floor(i2 / 4), dx = 6 + col * 46, dy = 86 + row * 48;
+      if (i2 < staff) {
+        var spr = (team < 50 || crunch) ? "devTired" : ((frame + i2) % 2 ? "dev1" : "dev2");
+        drawSprite(c, spr, dx, dy, 2);
+        if ((team < 50 || crunch) && (frame + i2) % 4 === 0) { c.fillStyle = "#f4f4f4"; c.font = "8px monospace"; c.fillText("z", dx + 26, dy + 4 - (frame % 2) * 2); }
+      } else {
+        // leerer Platz
+        c.fillStyle = "#14131f"; c.fillRect(dx, dy + 20, 32, 2);
+        c.fillStyle = "#8a5a3c"; c.fillRect(dx + 2, dy + 22, 28, 2); c.fillRect(dx + 2, dy + 24, 4, 6); c.fillRect(dx + 26, dy + 24, 4, 6);
+        c.fillStyle = "#f4f4f4"; c.fillRect(dx + 10, dy + 14, 12, 6);
+        c.fillStyle = "#b13e53"; c.font = "5px monospace"; c.fillText("LEER", dx + 10, dy + 19);
+      }
+    }
+    // Boss-Ecke
+    if (S && S.owned.indexOf("chair") >= 0) drawSprite(c, "chair", 252, 96, 2);
+    drawSprite(c, "boss", 252, 104 + (frame % 4 === 0 ? 1 : 0), 2);
+    if (S && S.owned.indexOf("watch") >= 0) {
+      drawSprite(c, "watch", 254, 124, 1);
+      if (frame % 3 === 0) { c.fillStyle = "#f4f4f4"; c.fillRect(256, 121, 1, 1); c.fillRect(258, 120, 1, 2); }
+    }
+    c.fillStyle = "#14131f"; c.fillRect(238, 134, 66, 4);
+    c.fillStyle = "#8a5a3c"; c.fillRect(240, 136, 62, 10); c.fillRect(242, 146, 4, 14); c.fillRect(296, 146, 4, 14);
+    c.fillStyle = "#ffcd75"; c.fillRect(248, 131, 10, 3);
+    // Geldsäcke
+    var bags = S ? Math.max(0, Math.min(8, Math.floor(S.money / 300000))) : 0;
+    for (var b = 0; b < bags; b++) drawSprite(c, "moneybag", 278 + (b % 3) * 13 - (b > 2 ? 6 : 0), 168 - Math.floor(b / 3) * 10, 1);
+    // Lamba im Büro
+    if (S && S.owned.indexOf("car") >= 0) drawSprite(c, "car", 150, 172, 2);
+  }
+  setInterval(function () { frame++; if (S) drawOffice(); }, 350);
+
+  // ---------- Startbildschirm ----------
+  function showTitle() {
+    var saved = load();
+    overlay.hidden = false; overlay.className = "";
+    overlay.innerHTML =
+      '<div id="tlogo"></div><h1>' + esc(TXT.title) + '</h1><div class="sub">' + esc(TXT.subtitle) + "</div>" +
+      '<div class="row">' +
+      (saved && saved.step !== "end" ? '<button data-act="continue">' + esc(TXT.continueGame) + " (Quartal " + saved.q + ")</button>" : "") +
+      '<button data-act="new"' + (saved && saved.step !== "end" ? ' class="ghost"' : "") + ">" + esc(TXT.newGame) + "</button></div>" +
+      '<div class="q">Dauer: ca. 15–20 Minuten · 4 Quartale · Alle Firmen und Spiele sind erfunden.</div>' +
+      '<div class="credits">Ein Serious Game über Dark Patterns. Läuft offline. Keine echten Käufe, keine Daten.</div>';
+    sprite($("tlogo"), "logo", 10);
+  }
+
+  // ---------- Panel je Schritt ----------
+  function render() {
+    renderTop();
+    drawOffice();
+    overlay.hidden = true;
+    var f = VIEWS[S.step];
+    if (f) f();
+    save();
+  }
+
+  var VIEWS = {};
+
+  VIEWS.intro = function () {
+    var i = S.introPage || 0;
+    say(TXT.intro[i]);
+    panel.innerHTML =
+      "<h2>Willkommen bei Whale Inc.</h2>" +
+      '<p>Du leitest das Publishing. Jedes Quartal gibst du ein Spiel in Auftrag und entscheidest, womit es Geld verdient.</p>' +
+      '<div class="fx"><div>Geld ist dein Highscore.</div><div>Hype bringt mehr Spieler*innen.</div><div>Die Aktionäre wollen jedes Quartal 25 % mehr Gewinn.</div></div>' +
+      term("hype") +
+      '<p class="hint">Sprechblase ' + (i + 1) + " von " + TXT.intro.length + "</p>" +
+      '<button class="go" data-act="intro">' + (i < TXT.intro.length - 1 ? "Weiter" : "Los geht's") + "</button>";
+  };
+
+  VIEWS.order = function () {
+    var d = S.cur.d;
+    say(S.q === 1 ? TXT.boss.order : TXT.boss.order2);
+    var gHtml = S.cur.offers.map(function (id) {
+      var g = G.genre(id), stars = g.factor >= 1.15 ? "★★★" : g.factor >= 1 ? "★★" : "★";
+      return '<button class="opt' + (d.genre === id ? " sel" : "") + '" data-act="genre" data-v="' + id + '"><b>' + esc(g.name) + "</b><small>„" + esc(g.game) + "“</small><small>Beliebt: " + stars + "</small><small>Passt zu: " + g.fit.map(function (a) { return TXT.audiences[a].name; }).join(", ") + "</small></button>";
+    }).join("");
+    var g = d.genre && G.genre(d.genre);
+    var aHtml = ["kids", "casual", "core"].map(function (a) {
+      var fit = g && g.fit.indexOf(a) >= 0;
+      return '<button class="opt' + (d.audience === a ? " sel" : "") + '" data-act="audience" data-v="' + a + '"><b>' + esc(TXT.audiences[a].name) + "</b><small>" + esc(TXT.audiences[a].text) + "</small>" + (fit ? '<span class="fit">✓ passt zum Genre (+20 % Spieler)</span>' : "") + "</button>";
+    }).join("");
+    var bHtml = ["klein", "mittel", "gross"].map(function (b) {
+      var B = CFG.budgets[b];
+      return '<button class="opt' + (d.budget === b ? " sel" : "") + '" data-act="budget" data-v="' + b + '"><b>' + esc(TXT.budgets[b].name) + " · " + eur(B.cost) + "</b><small>" + esc(TXT.budgets[b].text) + "</small><small>ca. " + num(B.players) + " Spieler*innen (bei Hype 50)</small></button>";
+    }).join("");
+    panel.innerHTML =
+      "<h2>Quartal " + S.q + ": Auftrag</h2>" +
+      '<div class="label">1. Genre (3 Angebote)</div><div class="grid3">' + gHtml + "</div>" +
+      '<div class="label">2. Zielgruppe</div><div class="grid3">' + aHtml + "</div>" +
+      '<div class="label">3. Budget</div><div class="grid3">' + bHtml + "</div>" +
+      '<p class="hint">Die Bank gibt Kredit: Das Budget wird erst beim Release bezahlt. Gehälter: ' + eur(S.staff * CFG.salaryPerHead) + " pro Quartal.</p>" +
+      '<button class="go" data-act="toCards"' + (d.genre && d.audience && d.budget ? "" : " disabled") + ">Weiter: Monetarisieren</button>";
+  };
+
+  var hoverCard = null;
+  VIEWS.cards = function () {
+    var d = S.cur.d, full = d.cards.length >= CFG.maxCards;
+    var anyFair = d.cards.some(function (c) { return !CFG.cards[c].dark; });
+    say(anyFair && !G.hasDark(d.cards) ? TXT.boss.cardsFair : TXT.boss.cardsHint);
+    var html = TXT.cardOrder.map(function (id) {
+      var C = TXT.cards[id], sel = d.cards.indexOf(id) >= 0;
+      return '<button class="card ' + C.type + (sel ? " sel" : "") + (!sel && full ? " off" : "") + '" data-act="card" data-v="' + id + '" data-hover="' + id + '"><span class="ic" data-ic="' + id + '"></span><b>' + esc(C.name) + '</b><span class="arr">Umsatz ' + esc(C.arrows) + '</span><span class="ln">' + esc(C.line) + "</span></button>";
+    }).join("");
+    panel.innerHTML =
+      "<h2>Monetarisieren</h2><h3>„" + esc(G.genre(d.genre).game) + "“ · Baue bis zu " + CFG.maxCards + " Mechaniken ein (" + d.cards.length + "/" + CFG.maxCards + ")</h3>" +
+      '<div class="cards">' + html + "</div>" +
+      '<div class="cardinfo" id="cardinfo"></div>' +
+      '<button class="go" data-act="toProduction">Weiter: Produktion</button>';
+    panel.querySelectorAll("[data-ic]").forEach(function (el) { sprite(el, el.getAttribute("data-ic"), 4); });
+    showCardInfo(hoverCard || d.cards[d.cards.length - 1]);
+  };
+  function showCardInfo(id) {
+    var el = $("cardinfo"); if (!el) return;
+    if (!id) { el.innerHTML = '<span class="hint">Fahre über eine Karte oder tippe sie an, um mehr zu erfahren. Was die Karten anrichten, siehst du erst nach dem Release.</span>'; return; }
+    var C = TXT.cards[id];
+    el.innerHTML = "<b>" + esc(C.name) + ":</b> " + esc(C.line) + '<br><span class="back">Kennt man ' + esc(C.known) + ".</span>" +
+      (C.term ? '<br><span class="hint">' + esc(TXT.glossary[C.term]) + "</span>" : "");
+  }
+
+  VIEWS.production = function () {
+    var d = S.cur.d;
+    say(TXT.boss.crunchHint);
+    var opt = function (k) {
+      var P = TXT.production[k];
+      return '<button class="opt' + (d.crunch === k ? " sel" : "") + '" data-act="crunch" data-v="' + k + '"><b>' + esc(P.name) + "</b><small>" + esc(P.text) + "</small>" +
+        (k === "crunch" ? '<small>Umsatz +' + Math.round((CFG.crunch.revBonus - 1) * 100) + " % · Bug-Risiko " + Math.round(CFG.crunch.bugChance * 100) + " %</small>" : "<small>Bug-Risiko " + Math.round(CFG.normalBugChance * 100) + " % · Team erholt sich</small>") + "</button>";
+    };
+    panel.innerHTML =
+      "<h2>Produktion</h2><h3>Wann soll „" + esc(G.genre(d.genre).game) + "“ fertig sein?</h3>" +
+      '<div class="grid3" style="grid-template-columns:1fr 1fr">' + opt("normal") + opt("crunch") + "</div>" +
+      term("crunch") +
+      '<p>Dein Team: <b>' + S.staff + " Leute</b>, Teamgesundheit <b>" + Math.round(S.team) + "/100</b>." + (S.crunchCount ? " Ihr hattet schon " + S.crunchCount + "× Crunch." : "") + "</p>" +
+      '<p class="hint">Eingebaut: ' + (d.cards.length ? d.cards.map(function (c) { return TXT.cards[c].name; }).join(", ") : "keine Mechaniken") + "</p>" +
+      '<button class="go" data-act="toRelease"' + (d.crunch ? "" : " disabled") + ">Release!</button>";
+  };
+
+  VIEWS.release = function () {
+    if (!S.cur.result) G.release(S), renderTop();
+    var r = S.cur.result, d = S.cur.d, tot = r.revenue || 1;
+    var good = r.revenue + r.tail > 3 * CFG.budgets[d.budget].cost;
+    say(good ? TXT.boss.releaseGood : TXT.boss.releaseBad);
+    var who = { kids: "mia", casual: "casual", whale: "whale" };
+    var react = function (k) {
+      var key = TXT.reactionOrder.filter(function (c) { return d.cards.indexOf(c) >= 0; })[0] || "none";
+      return TXT.reactions[k][key];
+    };
+    var gHtml = ["kids", "casual", "whale"].map(function (k) {
+      var g = r.groups[k], ps = g.n / r.players * 100, rs = g.rev / tot * 100;
+      return '<div class="grp"><span data-who="' + who[k] + '"></span><span class="name">' + esc(TXT.groups[k].name) + '</span><div class="say">„' + esc(react(k)) + '“</div>' +
+        '<div class="bars"><span>Spieler*innen ' + Math.round(ps) + ' %</span><div class="bar"><i data-w="' + ps + '"></i></div>' +
+        '<span>Umsatz ' + Math.round(rs) + ' %</span><div class="bar rev"><i data-w="' + rs + '"></i></div></div></div>';
+    }).join("");
+    var w = r.groups.whale, wp = Math.round(w.n / r.players * 100), wr = Math.round(w.rev / tot * 100);
+    var fx = d.cards.map(function (c) { return "<div><b>" + esc(TXT.cards[c].name) + ":</b> " + esc(TXT.cards[c].after) + "</div>"; });
+    if (r.countdownRepeat) fx.push("<div>Der Fake-Countdown zieht nicht mehr. Hype " + CFG.cards.countdown.repeatHype + ".</div>");
+    if (r.crunch) fx.push("<div>Crunch: Das Spiel kam früher raus. Teamgesundheit " + Math.round(r.teamBefore) + " → " + Math.round(r.teamAfter) + ".</div>");
+    if (r.burnout) fx.push("<div>Jemand im Team ist mit Burnout krankgeschrieben.</div>");
+    if (r.bug) fx.push("<div>Bugs! Das Spiel stürzt oft ab. Umsatz −" + Math.round((1 - CFG.bugFactor) * 100) + " %, Hype " + CFG.bugHype + ".</div>");
+    if (!d.cards.length) fx.push("<div>Ohne Mechaniken verdient das Spiel nur an Werbung.</div>");
+    panel.innerHTML =
+      "<h2>Release: „" + esc(r.game) + "“</h2>" +
+      '<div class="row" style="align-items:baseline;gap:24px"><div><div class="hint">Spieler*innen</div><div class="big" id="cntP">0</div></div><div><div class="hint">Umsatz dieses Spiels</div><div class="big" id="cntR">0 €</div></div>' +
+      (r.tail > 0 ? '<div><div class="hint">+ ältere Spiele</div><div class="big" style="font-size:24px">' + eur(r.tail) + "</div></div>" : "") + "</div>" +
+      '<div class="groups">' + gHtml + "</div>" +
+      (wr >= 30 ? '<div class="insight">' + wp + " % deiner Spieler*innen (die Whales) bringen " + wr + " % deines Umsatzes.</div>" : "") +
+      term("whale") +
+      '<div class="label">Nebenwirkungen</div><div class="fx">' + fx.join("") + "</div>" +
+      '<button class="go" data-act="toBoss">Weiter</button>';
+    panel.querySelectorAll("[data-who]").forEach(function (el) { sprite(el, el.getAttribute("data-who"), 4); });
+    setTimeout(function () { panel.querySelectorAll("[data-w]").forEach(function (el) { el.style.width = el.getAttribute("data-w") + "%"; }); }, 60);
+    countUp($("cntP"), r.players, num); countUp($("cntR"), r.revenue, eur);
+  };
+  function countUp(el, to, f) {
+    var t0 = null;
+    function step(t) { if (!el.isConnected) return; t0 = t0 || t; var k = Math.min(1, (t - t0) / 1200); el.textContent = f(to * k); if (k < 1) requestAnimationFrame(step); }
+    requestAnimationFrame(step);
+  }
+
+  VIEWS.boss = function () {
+    var item = G.luxuryItem(S), c = S.cur;
+    var afford = G.canAfford(S, item);
+    var html = "<h2>Der Boss hat einen Wunsch</h2>" +
+      '<div class="lux"><span id="luxspr"></span><div><b style="font-size:20px">' + esc(item.name) + '</b><p>' + esc(item.text) + '</p><div class="price">' + eur(item.price) + '</div><div class="hint">Bringt kurz Hype +' + item.hype + " (Presse liebt Protz).</div></div></div>";
+    if (c.lux == null) {
+      say(TXT.boss.luxuryAsk);
+      html += '<div class="row"><button data-act="lux" data-v="1"' + (afford ? "" : " disabled") + ">Kaufen</button><button class=\"ghost\" data-act=\"lux\" data-v=\"0\">Ablehnen</button></div>" +
+        (afford ? "" : '<p class="hint">Gerade nicht genug Geld auf dem Konto.</p>');
+    } else {
+      say(c.lux ? TXT.boss.luxuryYes : (afford ? TXT.boss.luxuryNo : TXT.boss.luxuryBroke));
+      if (!c.event) { G.event(S); renderTop(); drawOffice(); }
+      var ev = TXT.events.filter(function (e) { return e.id === c.event; })[0];
+      var fx = ev.fx || {}, parts = [];
+      if (fx.hype) parts.push("Hype " + (fx.hype > 0 ? "+" : "") + fx.hype);
+      if (fx.money) parts.push("Geld " + (fx.money > 0 ? "+" : "−") + eur(Math.abs(fx.money)));
+      html += '<p>' + (c.lux ? "Gekauft. Der Boss strahlt." : "Abgelehnt. Der Boss schmollt.") + "</p>" +
+        '<div class="label">Ereignis</div><div class="event"><b>' + esc(ev.title) + "</b><p>" + esc(ev.text) + "</p>" + (parts.length ? '<span class="hint" style="color:#ffcd75">' + parts.join(" · ") + "</span>" : "") + "</div>" +
+        '<button class="go" data-act="toReport">Zum Quartalsbericht</button>';
+    }
+    panel.innerHTML = html;
+    sprite($("luxspr"), item.sprite, item.sprite === "car" || item.sprite === "yacht" ? 4 : 7);
+  };
+
+  VIEWS.report = function () {
+    if (!S.cur.report) { G.report(S); renderTop(); }
+    var rp = S.cur.report, L = S.cur.ledger;
+    say(rp.met ? TXT.boss.reportGood : TXT.boss.reportBad);
+    var row = function (t, v) { return "<tr><td>" + esc(t) + '</td><td class="' + (v < 0 ? "neg" : "") + '">' + eur(v) + "</td></tr>"; };
+    var quotes = rp.met ? TXT.report.good : TXT.report.bad;
+    panel.innerHTML =
+      "<h2>" + esc(TXT.report.title) + "</h2>" +
+      '<div class="row" style="gap:20px;align-items:center"><div class="investors" id="inv"></div><div class="verdict ' + (rp.met ? "good" : "bad") + '" style="flex:1">„' + esc(quotes[0]) + " " + esc(quotes[1]) + "“</div></div>" +
+      '<table class="ledger">' +
+      row("Umsatz neues Spiel", L.revNew) + (L.revTail ? row("Umsatz ältere Spiele", L.revTail) : "") +
+      row("Budget", -L.budget) + row("Gehälter", -L.salaries) +
+      (L.luxury ? row("Boss-Wunsch", -L.luxury) : "") + (L.event ? row("Ereignis", L.event) : "") +
+      '<tr class="sum"><td>Gewinn</td><td class="' + (rp.profit < 0 ? "neg" : "pos") + '">' + eur(rp.profit) + "</td></tr>" +
+      "<tr><td>Ziel der Aktionäre</td><td>" + eur(rp.target) + " " + (rp.met ? "✓" : "✗") + "</td></tr></table>" +
+      (rp.met ? '<p class="pos">' + esc(TXT.report.bonus) + ": +" + eur(L.bonus) + "</p>" : "") +
+      (rp.layoff ? '<p class="neg">' + esc(TXT.report.layoff) + "</p>" : "") +
+      (rp.quit ? '<p class="neg">Das Team ist erschöpft. Eine Person hat gekündigt.</p>' : "") +
+      '<p class="hint">' + esc(TXT.report.note) + (S.q < CFG.quarters ? " Ziel im nächsten Quartal: " + eur(G.target(S.q + 1)) + "." : "") + "</p>" +
+      '<button class="go" data-act="toScene">Weiter</button>';
+    for (var i = 0; i < 3; i++) sprite($("inv"), "investor", 4);
+  };
+
+  // Figuren-Szene: dunkles Overlay, ohne Auswahl, ohne Belohnung
+  VIEWS.scene = function () {
+    if (!S.cur.sceneId) S.cur.sceneId = G.scene(S).id;
+    var sc = TXT.scenes.filter(function (x) { return x.id === S.cur.sceneId; })[0];
+    overlay.hidden = false; overlay.className = "dark";
+    overlay.innerHTML = '<div id="scspr"></div><div class="scene" id="sctext"></div><button id="scgo" data-act="next" style="visibility:hidden">Weiter</button>';
+    sprite($("scspr"), sc.who, 10);
+    var el = $("sctext"), i = 0, txt = sc.text;
+    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce) { el.textContent = txt; $("scgo").style.visibility = "visible"; return; }
+    (function type() {
+      if (!el.isConnected) return;
+      el.textContent = txt.slice(0, ++i);
+      if (i < txt.length) setTimeout(type, 28); else setTimeout(function () { var b = $("scgo"); if (b) b.style.visibility = "visible"; }, 900);
+    })();
+  };
+
+  // ---------- Ende: Feier, dann Enthüllung ----------
+  VIEWS.end = function () {
+    overlay.hidden = false; overlay.className = "";
+    var profit = S.money - CFG.startMoney;
+    if (!S.endPhase) {
+      overlay.innerHTML = '<canvas id="confetti" width="1280" height="720"></canvas><div class="party"><div class="sub" style="color:#ffcd75;font-size:28px">' + esc(TXT.reveal.party) + '</div><div class="big">' + eur(profit) + '</div><canvas id="lamba" width="640" height="120" style="width:640px;height:120px"></canvas><div class="sub">„' + esc(TXT.reveal.partyBoss) + '“</div><button data-act="reveal" style="font-size:22px">' + esc(TXT.reveal.revealButton) + "</button></div>";
+      party();
+      return;
+    }
+    if (!S.fair) { var f = G.fairReplay(S); S.fair = { profit: f.money - CFG.startMoney }; save(); }
+    var D = S.damage;
+    var kidsN = Math.round(D.kidsMoney / CFG.pocketMoney), yearsN = (D.hours / CFG.hoursPerYear);
+    var team = (D.crunchWeeks || D.quits || D.layoffs || D.burnout) ? fill(TXT.reveal.teamLine, { weeks: D.crunchWeeks, quits: D.quits, burnout: D.burnout, layoffs: D.layoffs }) : TXT.reveal.teamNone;
+    var prof = TXT.profiles[G.profile(S)];
+    if (S.endPhase < 2) {
+      overlay.innerHTML =
+        '<div class="reveal"><h2>' + esc(TXT.reveal.hiddenTitle) + "</h2>" +
+        '<div class="rline"><div class="n">' + eur(D.kidsMoney) + '</div><div class="t">' + esc(TXT.reveal.kidsMoney) + "<small>" + esc(fill(TXT.reveal.kidsCompare, { n: num(kidsN) })) + "</small></div></div>" +
+        '<div class="rline"><div class="n">' + num(D.hours) + ' h</div><div class="t">' + esc(TXT.reveal.hours) + "<small>" + esc(fill(TXT.reveal.hoursCompare, { n: num(yearsN) })) + "</small></div></div>" +
+        '<div class="rline"><div class="n" style="font-size:30px">' + esc(TXT.reveal.team) + '</div><div class="t">' + esc(team) + "</div></div>" +
+        '<div class="rline fairl"><div class="n">' + eur(S.fair.profit) + '</div><div class="t">' + esc(TXT.reveal.fair) + "<small>Du: " + eur(profit) + " " + esc(TXT.reveal.fairNote) + "</small></div></div>" +
+        "</div>" +
+        '<button class="late" data-act="profile">' + esc(TXT.reveal.profileButton) + "</button>";
+    } else {
+      overlay.innerHTML =
+        '<div id="profspr"></div>' +
+        '<div class="endgrid rline"><div class="box"><h3>' + esc(TXT.reveal.profileTitle) + ": " + esc(prof.name) + "</h3><p>" + esc(prof.text) + "</p>" +
+        '<p class="hint" style="font-size:18px">Gewinn: ' + eur(profit) + "<br>Davon von Minderjährigen: " + eur(D.kidsMoney) + "<br>Fair wären es gewesen: " + eur(S.fair.profit) + "</p></div>" +
+        '<div class="box"><h3>' + esc(TXT.reveal.questionsTitle) + "</h3><ol>" +
+        TXT.questions.map(function (q) { return "<li>" + esc(q) + "</li>"; }).join("") + "</ol></div></div>" +
+        '<button class="late" data-act="restart">' + esc(TXT.reveal.restart) + "</button>";
+      sprite($("profspr"), "logo", 6);
+    }
+    var lines = overlay.querySelectorAll(".rline, .late"), k = 0;
+    (function show() { if (k < lines.length && lines[k].isConnected) { lines[k++].classList.add("show"); setTimeout(show, 1100); } })();
+  };
+
+  function party() {
+    var cv = $("confetti"), c = cv.getContext("2d"), lb = $("lamba"), l = lb.getContext("2d");
+    var cols = ["#ffcd75", "#a7f070", "#41a6f6", "#ef7d57", "#b13e53", "#f4f4f4"], bits = [];
+    for (var i = 0; i < 160; i++) bits.push({ x: Math.random() * 1280, y: Math.random() * -720, v: 2 + Math.random() * 4, c: cols[i % cols.length] });
+    var x = -160;
+    l.imageSmoothingEnabled = false;
+    (function tick() {
+      if (!cv.isConnected) return;
+      c.clearRect(0, 0, 1280, 720);
+      bits.forEach(function (b) { b.y += b.v; if (b.y > 720) b.y = -10; c.fillStyle = b.c; c.fillRect(Math.round(b.x / 6) * 6, Math.round(b.y / 6) * 6, 6, 6); });
+      l.clearRect(0, 0, 640, 120);
+      x = Math.min(x + 6, 224);
+      drawSprite(l, "boss", x + 64, 0, 4);
+      drawSprite(l, "car", x, 44, 6);
+      requestAnimationFrame(tick);
+    })();
+  }
+
+  // ---------- Eingaben ----------
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-act]"); if (!b || b.disabled) return;
+    var act = b.getAttribute("data-act"), v = b.getAttribute("data-v");
+    var d = S && S.cur && S.cur.d;
+    switch (act) {
+      case "new": S = G.newState(); S.introPage = 0; render(); break;
+      case "continue": S = load(); render(); break;
+      case "restart": showConfirmRestart(); break;
+      case "restartYes": clearSave(); S = null; showTitle(); break;
+      case "restartNo": overlay.hidden = true; if (S && (S.step === "scene" || S.step === "end")) render(); break;
+      case "intro":
+        if ((S.introPage || 0) < TXT.intro.length - 1) S.introPage = (S.introPage || 0) + 1;
+        else G.startQuarter(S);
+        render(); break;
+      case "genre": d.genre = v; render(); break;
+      case "audience": d.audience = v; render(); break;
+      case "budget": d.budget = v; render(); break;
+      case "toCards": S.step = "cards"; hoverCard = null; render(); break;
+      case "card":
+        var i = d.cards.indexOf(v);
+        if (i >= 0) d.cards.splice(i, 1); else if (d.cards.length < CFG.maxCards) d.cards.push(v);
+        hoverCard = v; render(); break;
+      case "toProduction": S.step = "production"; render(); break;
+      case "crunch": d.crunch = v; render(); break;
+      case "toRelease": S.step = "release"; render(); break;
+      case "toBoss": S.step = "boss"; render(); break;
+      case "lux": S.cur.lux = G.luxury(S, v === "1"); render(); break;
+      case "toReport": S.step = "report"; render(); break;
+      case "toScene": S.step = "scene"; render(); break;
+      case "next": G.next(S); render(); break;
+      case "reveal": S.endPhase = 1; render(); break;
+      case "profile": S.endPhase = 2; render(); break;
+    }
+  });
+  document.addEventListener("mouseover", function (e) {
+    var c = e.target.closest("[data-hover]"); if (!c) return;
+    var id = c.getAttribute("data-hover"); if (id !== hoverCard) { hoverCard = id; showCardInfo(id); }
+  });
+
+  function showConfirmRestart() {
+    overlay.hidden = false; overlay.className = "";
+    overlay.innerHTML = "<h1 style=\"font-size:40px\">Neues Spiel?</h1><div class=\"sub\">Der aktuelle Spielstand wird gelöscht.</div><div class=\"row\"><button class=\"red\" data-act=\"restartYes\">Ja, neu anfangen</button><button class=\"ghost\" data-act=\"restartNo\">Weiterspielen</button></div>";
+  }
+
+  // ---------- Start ----------
+  fit();
+  showTitle();
+})();
+
+</script>
+</body>
+</html>
